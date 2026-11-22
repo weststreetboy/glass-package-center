@@ -855,78 +855,78 @@ export default function PackagesWorkspace({
   );
 
   const sourceAddress = (
-    <div className="gw-savings-intro gw-reveal">
-      <span className="gw-savings-orb"><Layers size={28} strokeWidth={1.3} aria-hidden="true" /></span>
-      <div className="pc-source-main">
-        <p>套件来源地址</p>
-        {editingSource ? (
-          <input
-            className="pc-source-input"
-            value={sourceDraft}
-            autoFocus
-            spellCheck={false}
-            aria-label="套件来源地址"
-            placeholder="https://your-nas.example.com/sspks/"
-            onChange={(e) => setSourceDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") applySourceEdit();
-              if (e.key === "Escape") setEditingSource(false);
-            }}
-          />
-        ) : (
-          <strong className="pc-source-strong">{source.url}</strong>
-        )}
-      </div>
-      <div className="pc-source-actions">
-        {editingSource ? (
-          <>
-            <button type="button" className="gw-button pc-copy" onClick={applySourceEdit}>
-              <Check size={14} aria-hidden="true" />保存
-            </button>
-            <button type="button" className="gw-button pc-copy" onClick={() => setEditingSource(false)}>
-              <X size={14} aria-hidden="true" />取消
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="gw-button pc-copy" onClick={copySource}>
-              <Copy size={14} aria-hidden="true" />复制
-            </button>
-            <button
-              type="button"
-              className="gw-button pc-copy"
-              onClick={() => { setSourceDraft(source.url); setEditingSource(true); }}
-            >
-              <Pencil size={14} aria-hidden="true" />修改
-            </button>
-            {source.custom && (
-              <button type="button" className="gw-button pc-copy" onClick={resetSource}>
-                <X size={14} aria-hidden="true" />重置
-              </button>
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  );
-
-  const sourceDetails = (
     <>
-    <section className="gw-panel gw-reveal">
-      <div className="gw-panel-title">
-        <h2>在 DSM 中添加</h2>
-        <span>3 步完成</span>
-      </div>
-      <ol className="pc-steps">
-        <li><strong>打开套件中心</strong><span>DSM 桌面 → 套件中心 → 设置</span></li>
-        <li><strong>新增套件来源</strong><span>「套件来源」→「新增」，粘贴上面复制的地址</span></li>
-        <li><strong>安装套件</strong><span>确认后即可在列表中看到并安装本站套件</span></li>
-      </ol>
-    </section>
-    <section className="gw-savings-note gw-reveal pc-source-note">
-      <Info size={18} aria-hidden="true" />
-      <p>{source.note}</p>
-    </section>
+      <section className="gw-panel gw-reveal pc-source-card">
+        <div className="pc-source-row">
+          <span className="pc-source-icon"><Layers size={22} strokeWidth={1.4} aria-hidden="true" /></span>
+          <div className="pc-source-main">
+            <p>套件来源地址</p>
+            {editingSource ? (
+              <input
+                className="pc-source-input"
+                value={sourceDraft}
+                autoFocus
+                spellCheck={false}
+                aria-label="套件来源地址"
+                placeholder="https://your-nas.example.com/sspks/"
+                onChange={(e) => setSourceDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") applySourceEdit();
+                  if (e.key === "Escape") setEditingSource(false);
+                }}
+              />
+            ) : (
+              <strong className="pc-source-strong">{source.url}</strong>
+            )}
+          </div>
+          <div className="pc-source-actions">
+            {editingSource ? (
+              <>
+                <button type="button" className="gw-button pc-copy" onClick={applySourceEdit}>
+                  <Check size={14} aria-hidden="true" />保存
+                </button>
+                <button type="button" className="gw-button pc-copy" onClick={() => setEditingSource(false)}>
+                  <X size={14} aria-hidden="true" />取消
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="gw-button pc-copy pc-source-copy" onClick={copySource}>
+                  <Copy size={14} aria-hidden="true" />复制地址
+                </button>
+                <button
+                  type="button"
+                  className="gw-button pc-copy pc-source-edit"
+                  onClick={() => { setSourceDraft(source.url); setEditingSource(true); }}
+                >
+                  <Pencil size={14} aria-hidden="true" />修改
+                </button>
+                {source.custom && (
+                  <button type="button" className="gw-button pc-copy pc-source-copy" onClick={resetSource}>
+                    <X size={14} aria-hidden="true" />重置
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="pc-source-divider" />
+        <div className="gw-panel-title pc-guide-title">
+          <h2>在 DSM 中添加</h2>
+          <span>3 步完成</span>
+        </div>
+        <ol className="pc-steps pc-steps-inline">
+          <li><strong>打开套件中心</strong><span>DSM 桌面 → 套件中心 → 设置</span></li>
+          <li><strong>新增套件来源</strong><span>「套件来源」→「新增」，粘贴上面复制的地址</span></li>
+          <li><strong>安装套件</strong><span>确认后即可在列表中看到并安装本站套件</span></li>
+        </ol>
+      </section>
+
+      <section className="gw-savings-note gw-reveal pc-source-note">
+        <Info size={18} aria-hidden="true" />
+        <p>{source.note}</p>
+      </section>
     </>
   );
 
@@ -1174,8 +1174,6 @@ export default function PackagesWorkspace({
                       </p>
                     </article>
                   </div>
-
-                  {sourceDetails}
 
                   <div className="pc-section-head gw-reveal">
                     <div>
@@ -1758,17 +1756,29 @@ html[data-host-theme="dark"] .pc-stat-foot em.is-down{color:#f87171}
 .pc-list-name span{font-size:10px;color:var(--gw-muted)}
 .pc-list-size{font-size:10px;color:var(--gw-muted);white-space:nowrap}
 .pc-list-row .gw-button{padding:7px 11px;font-size:10px !important;border-radius:7px}
+.pc-source-card{padding:18px 22px 22px;border-radius:14px;background:color-mix(in srgb,var(--color-card,Canvas) 92%,transparent)}
+.pc-source-row{display:flex;align-items:center;gap:16px}
+.pc-source-icon{width:52px;height:52px;flex:none;display:grid;place-items:center;border-radius:14px;background:color-mix(in srgb,#0f766e 14%,var(--color-card,Canvas));color:#0f766e;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--color-glass-highlight,#fff) 40%,transparent)}
 .pc-source-main{min-width:0;flex:1}
-.pc-source-strong{font-size:clamp(15px,1.8vw,22px) !important;font-weight:500 !important;letter-spacing:-0.02em !important;word-break:break-all}
+.pc-source-main p{font-size:12px;color:var(--gw-muted);margin:0 0 4px}
+.pc-source-strong{font-size:clamp(15px,1.7vw,20px) !important;font-weight:500 !important;letter-spacing:-0.02em !important;word-break:break-all;color:var(--gw-ink)}
 .pc-source-input{width:100%;font-size:clamp(13px,1.5vw,17px) !important;padding:8px 10px;border:1px solid var(--gw-accent) !important;border-radius:8px !important;background:var(--gw-panel) !important;color:var(--gw-text) !important}
 .pc-copy{white-space:nowrap}
 .pc-source-actions{display:flex;gap:8px;flex:none;flex-wrap:wrap}
-.pc-steps{list-style:none;counter-reset:step;display:flex;flex-direction:column;gap:16px}
-.pc-steps li{counter-increment:step;display:flex;flex-direction:column;gap:3px;padding-left:42px;position:relative}
-.pc-steps li:before{content:counter(step);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--gw-income-surface);color:var(--gw-accent);display:grid;place-items:center;font-size:12px;font-weight:600}
-.pc-steps strong{font-size:12px;font-weight:600}
-.pc-steps span{font-size:11px;color:var(--gw-muted)}
-.pc-source-note{align-items:flex-start}
+.pc-source-actions .gw-button{font-size:11px !important;padding:8px 13px;border-radius:8px}
+.pc-source-copy{background:color-mix(in srgb,var(--color-card,Canvas) 70%,transparent) !important;color:var(--gw-ink) !important;border:1px solid var(--gw-line) !important}
+.pc-source-edit{background:#0f6159 !important;color:#fff !important;border-color:transparent !important}
+.pc-source-divider{height:1px;background:var(--gw-line);margin:18px 0 14px}
+.pc-guide-title{margin-bottom:12px}
+.pc-guide-title h2{font-size:13px}
+.pc-guide-title span{font-size:11px}
+.pc-steps{padding:0;margin:0;list-style:none;counter-reset:step}
+.pc-steps-inline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.pc-steps li{counter-increment:step;display:flex;flex-direction:column;gap:3px;padding-left:32px;position:relative;min-width:0}
+.pc-steps li:before{content:counter(step);position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:#0f6159;color:#fff;display:grid;place-items:center;font-size:10px;font-weight:600}
+.pc-steps strong{font-size:12px;font-weight:600;color:var(--gw-ink)}
+.pc-steps span{font-size:11px;color:var(--gw-muted);line-height:1.5}
+.pc-source-note{align-items:flex-start;padding:12px 4px 0}
 .pc-source-note svg{flex:none;color:var(--gw-accent)}
 .pc-about{font-size:12px;line-height:1.75;color:var(--gw-muted)}
 .pc-about strong{color:var(--gw-ink)}
@@ -1784,7 +1794,14 @@ html[data-host-theme="dark"] .pc-stat-foot em.is-down{color:#f87171}
 @media (max-width:700px){
   .pc-search{min-width:100%}
   .pc-list-size{display:none}
-  .pc-source-strong{font-size:15px !important}
+  .pc-source-card{padding:16px}
+  .pc-source-row{align-items:flex-start;flex-wrap:wrap;gap:12px}
+  .pc-source-icon{width:44px;height:44px;border-radius:12px}
+  .pc-source-main{flex:1 1 calc(100% - 60px)}
+  .pc-source-strong{font-size:16px !important}
+  .pc-source-actions{width:100%;justify-content:flex-end}
+  .pc-source-divider{margin:14px 0 12px}
+  .pc-steps-inline{grid-template-columns:1fr;gap:14px}
   .pc-friends{padding:14px 16px;gap:12px 16px}
   .pc-friends-col{width:100%}
 }
