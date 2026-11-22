@@ -12,6 +12,7 @@ import {
 import { gsap } from "gsap";
 import { useGSAP } from "@gsap/react";
 import LiquidNavbar, { type NimbusFx } from "./LiquidNavbar";
+import LiquidGlassExpandableSidebar, { type GlassNavGroup } from "./LiquidGlassExpandableSidebar";
 import {
   ArrowDownRight,
   ArrowDownToLine,
@@ -352,6 +353,9 @@ export default function PackagesWorkspace({
   }
   const [material, setMaterial] = useState(() => normalize(defaults));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // 站点设置中心的当前分区：站点信息 / 上传套件 / 玻璃外观
+  type SettingsSection = "site" | "upload" | "glass";
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("site");
   const [localTheme, setLocalTheme] = useState(theme);
   const [filter, setFilter] = useState("");
   const [cat, setCat] = useState<string>("全部");
@@ -369,7 +373,6 @@ export default function PackagesWorkspace({
   const [pkgs, setPkgs] = useState<Pkg[]>(PACKAGES);
   const [serverMode, setServerMode] = useState(false);
   const [tokenRequired, setTokenRequired] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
   // 站点品牌定制：名称与 Logo 存在浏览器本地，纯静态页面也能生效
   const [siteName, setSiteName] = useState<string>(() => {
     try { return window.localStorage.getItem(SITE_NAME_KEY) || brand; } catch { return brand; }
@@ -447,7 +450,7 @@ export default function PackagesWorkspace({
         setSelected((cur) => (cur && cur.file === p.file ? { ...cur, online } : cur));
         void loadPackages();
       } else if (res.status === 403) {
-        setNotice("需要管理令牌：请在上传弹窗中填写令牌后重试");
+        setNotice("需要管理令牌：请在设置中心的上传套件里填写令牌后重试");
       } else {
         setNotice(data?.error || "操作失败");
       }
@@ -464,7 +467,7 @@ export default function PackagesWorkspace({
   useEffect(() => {
     if (settingsOpen)
       root.current
-        ?.querySelector<HTMLButtonElement>(".gw-material button")
+        ?.querySelector<HTMLButtonElement>(".gpc-settings-close")
         ?.focus();
   }, [settingsOpen]);
   useEffect(() => {
@@ -564,25 +567,25 @@ export default function PackagesWorkspace({
     setAlerts(false);
     setSelected(null);
   }
+  // 上传与设置都进入同一个「站点设置」中心，只是定位到不同分区。
   function openUpload() {
-    if (serverMode) {
-      setUploadOpen(true);
-      setAlerts(false);
-      setSettingsOpen(false);
-    } else {
-      setNotice("当前是静态页面，上传需在容器中运行服务");
-    }
+    setSettingsSection("upload");
+    setSettingsOpen(true);
+    setAlerts(false);
+    setSelected(null);
   }
   function toggleSettings() {
-    setSettingsOpen((v) => !v);
+    setSettingsOpen((v) => {
+      if (!v) setSettingsSection("site");
+      return !v;
+    });
     setAlerts(false);
   }
 
-  // 液态导航 7 项顺序：套件·打包·已收录·机型·上传·设置·关于
-  // 上传/设置两个动作项插在「机型」与「关于」之间，故用显式映射而非单一偏移。
-  const LIQUID_UPLOAD_IDX = 4;
-  const LIQUID_SETTINGS_IDX = 5;
-  const LIQUID_VIEW_IDX = [0, 1, 2, 3, 6]; // 液态项索引 → tabs 索引（关于挪到第 6 位）
+  // 液态导航 6 项顺序：套件·打包·已收录·机型·设置·关于
+  // 上传已收进「站点设置中心」，左侧只保留设置入口。
+  const LIQUID_SETTINGS_IDX = 4;
+  const LIQUID_VIEW_IDX = [0, 1, 2, 3, 5]; // tabs 索引 → 液态项索引（关于在第 5 位）
   const liquidItems = useMemo(() => {
     const tabItem = (i: number) => {
       const Icon = tabs[i].icon;
@@ -594,12 +597,28 @@ export default function PackagesWorkspace({
     };
     return [
       tabItem(0), tabItem(1), tabItem(2), tabItem(3),
-      { label: "上传套件", icon: <Upload size={18} strokeWidth={1.7} aria-hidden="true" />, fx: "glow" as NimbusFx },
       { label: "站点设置", icon: <Settings2 size={18} strokeWidth={1.7} aria-hidden="true" />, fx: "spin" as NimbusFx },
       tabItem(4),
     ];
   }, []);
   const liquidActive = LIQUID_VIEW_IDX[Math.max(0, tabs.findIndex((t) => t.id === view))];
+
+  // 站点设置中心的左侧导航（新玻璃侧边栏）：3 个分区
+  const settingsGroups: GlassNavGroup[] = [
+    {
+      label: "站点",
+      items: [
+        { id: "site", label: "站点信息", href: "#site", icon: <Settings2 size={17} aria-hidden="true" /> },
+        { id: "upload", label: "上传套件", href: "#upload", icon: <Upload size={17} aria-hidden="true" /> },
+      ],
+    },
+    {
+      label: "外观",
+      items: [
+        { id: "glass", label: "玻璃外观", href: "#glass", icon: <Layers size={17} aria-hidden="true" /> },
+      ],
+    },
+  ];
 
   // 跟随宿主明暗主题（main.tsx 把主题写在 documentElement 的 data-host-theme 上）。
   const [liquidTone, setLiquidTone] = useState<"light" | "dark">(() => {
@@ -1009,8 +1028,7 @@ export default function PackagesWorkspace({
                 compact
                 vertical
                 onChange={(i) => {
-                  if (i === LIQUID_UPLOAD_IDX) { pulseLiquid(i); openUpload(); }
-                  else if (i === LIQUID_SETTINGS_IDX) { pulseLiquid(i); toggleSettings(); }
+                  if (i === LIQUID_SETTINGS_IDX) { pulseLiquid(i); toggleSettings(); }
                   else {
                     setLiquidPulse(null);
                     const tabIdx = LIQUID_VIEW_IDX.indexOf(i);
@@ -1340,7 +1358,7 @@ export default function PackagesWorkspace({
                       </div>
                       <p className="pc-about">
                         本页采用玻璃工作台的玻璃拟态设计语言重制，数据来自本地 SSPKS-IMNKS 套件源中的真实 SPK（{pkgs.length} 个）。
-                        点击左侧的<strong>设置</strong>可修改站点名称、Logo 与玻璃材质。
+                        点击左侧的<strong>设置</strong>打开设置中心，可修改站点名称、Logo、玻璃材质，以及上传套件。
                       </p>
                       <a
                         className="gw-button pc-about-link"
@@ -1387,132 +1405,177 @@ export default function PackagesWorkspace({
         )}
 
         {settingsOpen && (
-          <aside className="gw-material gw-glass" id={`${id}-material`} aria-label="站点设置">
-            <div className="gw-material-title">
-              <div>
-                <span className="gw-material-icon"><Settings2 size={18} aria-hidden="true" /></span>
-                <h2>站点设置</h2>
-              </div>
-              <button type="button" className="gw-icon-button" aria-label="关闭设置" onClick={closeSettings}>
+          <div
+            className="gpc-settings-mask"
+            id={`${id}-material`}
+            onClick={(e) => { if (e.target === e.currentTarget) closeSettings(); }}
+          >
+            <section className="gpc-settings-center" role="dialog" aria-modal="true" aria-label="站点设置">
+              <button type="button" className="gpc-settings-close gw-icon-button" aria-label="关闭设置" onClick={closeSettings}>
                 <X size={18} aria-hidden="true" />
               </button>
-            </div>
 
-            {/* 站点信息：名称 + Logo，保存在本机浏览器 */}
-            <div className="gw-set-group">
-              <h3 className="gw-set-group-title">站点信息</h3>
-              <div className="gw-site-name">
-                {editingSiteName ? (
-                  <>
-                    <input
-                      className="gw-site-name-input"
-                      value={siteNameDraft}
-                      autoFocus
-                      maxLength={40}
-                      aria-label="站点名称"
-                      onChange={(e) => setSiteNameDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") saveSiteName();
-                        if (e.key === "Escape") setEditingSiteName(false);
+              <div className="gpc-settings-nav">
+                <LiquidGlassExpandableSidebar
+                  groups={settingsGroups}
+                  activeId={settingsSection}
+                  brand={siteName}
+                  brandDetail="站点设置中心"
+                  brandIcon={siteLogo
+                    ? <img src={siteLogo} alt="" />
+                    : <Settings2 size={17} aria-hidden="true" />}
+                  theme={liquidTone}
+                  accent="Highlight"
+                  defaultExpanded
+                  selectionLight={1}
+                  onNavigate={(item, event) => {
+                    event.preventDefault();
+                    if (item.id === "site" || item.id === "upload" || item.id === "glass") {
+                      setSettingsSection(item.id as SettingsSection);
+                    }
+                  }}
+                />
+              </div>
+
+              <div className="gpc-settings-pane gw-glass">
+                {settingsSection === "site" && (
+                  <div className="gpc-settings-section">
+                    <h2 className="gpc-settings-h2">站点信息</h2>
+                    <p className="gpc-settings-lead">名称与 Logo 保存在本机浏览器，刷新后依然生效。</p>
+                    <div className="gw-site-name">
+                      {editingSiteName ? (
+                        <>
+                          <input
+                            className="gw-site-name-input"
+                            value={siteNameDraft}
+                            autoFocus
+                            maxLength={40}
+                            aria-label="站点名称"
+                            onChange={(e) => setSiteNameDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") saveSiteName();
+                              if (e.key === "Escape") setEditingSiteName(false);
+                            }}
+                          />
+                          <button type="button" className="gw-button pc-copy" onClick={saveSiteName}>
+                            <Check size={14} aria-hidden="true" />保存
+                          </button>
+                          <button type="button" className="gw-button pc-copy" onClick={() => setEditingSiteName(false)}>
+                            <X size={14} aria-hidden="true" />取消
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="gw-site-name-value">{siteName}</span>
+                          <button
+                            type="button"
+                            className="gw-button pc-copy"
+                            onClick={() => { setSiteNameDraft(siteName); setEditingSiteName(true); }}
+                          >
+                            <Pencil size={14} aria-hidden="true" />修改名称
+                          </button>
+                          {siteName !== brand && (
+                            <button type="button" className="gw-button pc-copy" onClick={resetSiteName}>
+                              <X size={14} aria-hidden="true" />重置
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    <div className="gw-site-logo-row">
+                      <span className="gw-site-logo-preview">
+                        {siteLogo
+                          ? <img src={siteLogo} alt="站点 Logo 预览" />
+                          : <Layers size={20} strokeWidth={1.6} aria-hidden="true" />}
+                      </span>
+                      <div className="gw-site-logo-actions">
+                        <button type="button" className="gw-button pc-copy" onClick={() => siteLogoInput.current?.click()}>
+                          <Upload size={14} aria-hidden="true" />{siteLogo ? "更换 Logo" : "上传 Logo"}
+                        </button>
+                        {siteLogo && (
+                          <button type="button" className="gw-button pc-copy" onClick={resetSiteLogo}>
+                            <X size={14} aria-hidden="true" />移除
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        ref={siteLogoInput}
+                        type="file"
+                        accept="image/*"
+                        className="gw-site-logo-file"
+                        aria-label="上传站点 Logo 图片"
+                        onChange={handleSiteLogo}
+                      />
+                    </div>
+                    <p className="gw-set-hint">Logo 自动压缩为 128×128，名称为纯本地展示设置。</p>
+                  </div>
+                )}
+
+                {settingsSection === "upload" && (
+                  <div className="gpc-settings-section gpc-embedded-upload">
+                    <h2 className="gpc-settings-h2">上传套件</h2>
+                    <p className="gpc-settings-lead">把打包好的 .spk 拖进来，立刻出现在列表和 DSM 套件来源中。</p>
+                    <PackageUpload
+                      open
+                      embedded
+                      onClose={closeSettings}
+                      tokenRequired={tokenRequired}
+                      onUploaded={(message) => {
+                        setNotice(message);
+                        void loadPackages();
                       }}
                     />
-                    <button type="button" className="gw-button pc-copy" onClick={saveSiteName}>
-                      <Check size={14} aria-hidden="true" />保存
+                  </div>
+                )}
+
+                {settingsSection === "glass" && (
+                  <div className="gpc-settings-section">
+                    <h2 className="gpc-settings-h2">玻璃外观</h2>
+                    <p className="gpc-settings-lead">调整整个工作区中的玻璃材质。</p>
+                    <div className="gw-material-sample" aria-hidden="true">
+                      <Layers size={28} strokeWidth={1.1} />
+                      <span>实时材质预览</span>
+                    </div>
+                    <div className="gw-presets" aria-label="玻璃预设">
+                      {[
+                        { name: "清透", value: { blur: 8, opacity: 0.12, saturation: 1.1, edge: 0.8 } },
+                        { name: "磨砂", value: defaults },
+                        { name: "实心", value: { blur: 32, opacity: 0.86, saturation: 1, edge: 0.35 } },
+                      ].map((p) => (
+                        <button key={p.name} type="button" onClick={() => updateGlass(p.value)}>{p.name}</button>
+                      ))}
+                    </div>
+                    {[
+                      { key: "blur", label: "模糊", min: 0, max: 40, step: 1, value: `${Math.round(material.blur)} 像素` },
+                      { key: "opacity", label: "不透明度", min: 0.08, max: 0.9, step: 0.01, value: `${Math.round(material.opacity * 100)}%` },
+                      { key: "saturation", label: "饱和度", min: 0.5, max: 2, step: 0.05, value: `${Math.round(material.saturation * 100)}%` },
+                      { key: "edge", label: "边缘光", min: 0, max: 1, step: 0.05, value: `${Math.round(material.edge * 100)}%` },
+                    ].map((c) => (
+                      <label className="gw-range" key={c.key}>
+                        <span>{c.label}<output>{c.value}</output></span>
+                        <input
+                          type="range"
+                          aria-label={c.label}
+                          min={c.min}
+                          max={c.max}
+                          step={c.step}
+                          value={material[c.key as keyof GlassSettings]}
+                          onChange={(e) => updateGlass({ [c.key]: Number(e.target.value) })}
+                        />
+                      </label>
+                    ))}
+                    <label className="gw-tint">
+                      玻璃色调{" "}
+                      <input type="color" value={material.tint} onChange={(e) => updateGlass({ tint: e.target.value })} />
+                    </label>
+                    <button className="gw-reset" type="button" onClick={() => updateGlass(normalize(defaults))}>
+                      重置外观
                     </button>
-                    <button type="button" className="gw-button pc-copy" onClick={() => setEditingSiteName(false)}>
-                      <X size={14} aria-hidden="true" />取消
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="gw-site-name-value">{siteName}</span>
-                    <button
-                      type="button"
-                      className="gw-button pc-copy"
-                      onClick={() => { setSiteNameDraft(siteName); setEditingSiteName(true); }}
-                    >
-                      <Pencil size={14} aria-hidden="true" />修改名称
-                    </button>
-                    {siteName !== brand && (
-                      <button type="button" className="gw-button pc-copy" onClick={resetSiteName}>
-                        <X size={14} aria-hidden="true" />重置
-                      </button>
-                    )}
-                  </>
+                  </div>
                 )}
               </div>
-              <div className="gw-site-logo-row">
-                <span className="gw-site-logo-preview">
-                  {siteLogo
-                    ? <img src={siteLogo} alt="站点 Logo 预览" />
-                    : <Layers size={20} strokeWidth={1.6} aria-hidden="true" />}
-                </span>
-                <div className="gw-site-logo-actions">
-                  <button type="button" className="gw-button pc-copy" onClick={() => siteLogoInput.current?.click()}>
-                    <Upload size={14} aria-hidden="true" />{siteLogo ? "更换 Logo" : "上传 Logo"}
-                  </button>
-                  {siteLogo && (
-                    <button type="button" className="gw-button pc-copy" onClick={resetSiteLogo}>
-                      <X size={14} aria-hidden="true" />移除
-                    </button>
-                  )}
-                </div>
-                <input
-                  ref={siteLogoInput}
-                  type="file"
-                  accept="image/*"
-                  className="gw-site-logo-file"
-                  aria-label="上传站点 Logo 图片"
-                  onChange={handleSiteLogo}
-                />
-              </div>
-              <p className="gw-set-hint">名称与 Logo 只保存在本机浏览器，刷新后依然生效；自动压缩为 128×128。</p>
-            </div>
-
-            <div className="gw-set-group">
-              <h3 className="gw-set-group-title">玻璃外观</h3>
-              <p>调整整个工作区中的玻璃材质。</p>
-              <div className="gw-material-sample" aria-hidden="true">
-                <Layers size={28} strokeWidth={1.1} />
-                <span>实时材质预览</span>
-              </div>
-            <div className="gw-presets" aria-label="玻璃预设">
-              {[
-                { name: "清透", value: { blur: 8, opacity: 0.12, saturation: 1.1, edge: 0.8 } },
-                { name: "磨砂", value: defaults },
-                { name: "实心", value: { blur: 32, opacity: 0.86, saturation: 1, edge: 0.35 } },
-              ].map((p) => (
-                <button key={p.name} type="button" onClick={() => updateGlass(p.value)}>{p.name}</button>
-              ))}
-            </div>
-            {[
-              { key: "blur", label: "模糊", min: 0, max: 40, step: 1, value: `${Math.round(material.blur)} 像素` },
-              { key: "opacity", label: "不透明度", min: 0.08, max: 0.9, step: 0.01, value: `${Math.round(material.opacity * 100)}%` },
-              { key: "saturation", label: "饱和度", min: 0.5, max: 2, step: 0.05, value: `${Math.round(material.saturation * 100)}%` },
-              { key: "edge", label: "边缘光", min: 0, max: 1, step: 0.05, value: `${Math.round(material.edge * 100)}%` },
-            ].map((c) => (
-              <label className="gw-range" key={c.key}>
-                <span>{c.label}<output>{c.value}</output></span>
-                <input
-                  type="range"
-                  aria-label={c.label}
-                  min={c.min}
-                  max={c.max}
-                  step={c.step}
-                  value={material[c.key as keyof GlassSettings]}
-                  onChange={(e) => updateGlass({ [c.key]: Number(e.target.value) })}
-                />
-              </label>
-            ))}
-            <label className="gw-tint">
-              玻璃色调{" "}
-              <input type="color" value={material.tint} onChange={(e) => updateGlass({ tint: e.target.value })} />
-            </label>
-            <button className="gw-reset" type="button" onClick={() => updateGlass(normalize(defaults))}>
-              重置外观
-            </button>
-            </div>
-          </aside>
+            </section>
+          </div>
         )}
       </div>
 
@@ -1582,16 +1645,6 @@ export default function PackagesWorkspace({
           </aside>
         </div>
       )}
-
-      <PackageUpload
-        open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
-        tokenRequired={tokenRequired}
-        onUploaded={(message) => {
-          setNotice(message);
-          void loadPackages();
-        }}
-      />
 
       {notice && (
         <div className="gw-toast" role="status">
@@ -1746,6 +1799,9 @@ html[data-host-theme="dark"] .pc-stat-foot em.is-down{color:#f87171}
 .pc-state-btn{padding:6px 12px;font-size:11px !important;border-radius:8px;white-space:nowrap}
 .pc-remove{margin-top:10px;width:100%;justify-content:center;color:#d9534f;border-color:rgba(217,83,79,.35) !important}
 .pc-up{width:min(520px,100%);border-radius:22px;padding:24px;background:var(--gw-popover);border:1px solid var(--gw-line)}
+.pc-up-embedded{width:100%;max-width:none;border-radius:16px;padding:18px;background:transparent;border:0;box-shadow:none}
+.gpc-embedded-upload{margin:0}
+.gpc-embedded-upload .pc-up-drop{padding:24px 14px}
 .pc-up-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:16px}
 .pc-up-head h2{font-size:18px;font-weight:600;letter-spacing:-0.02em}
 .pc-up-head p{font-size:11.5px;color:var(--gw-muted);line-height:1.6;margin-top:5px}
@@ -1772,4 +1828,29 @@ html[data-host-theme="dark"] .pc-stat-foot em.is-down{color:#f87171}
 .pc-up-send:disabled{opacity:.5;cursor:not-allowed}
 .pc-spin{animation:pc-spin .9s linear infinite}
 @keyframes pc-spin{to{transform:rotate(360deg)}}
+
+/* ===== 站点设置中心：左侧可展开玻璃侧边栏 + 右侧分区内容 ===== */
+.gpc-settings-mask{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:18px;background:color-mix(in srgb,var(--gw-shadow,#000) 32%,transparent);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.gpc-settings-center{position:relative;width:min(900px,100%);height:min(600px,calc(100svh - 36px));display:flex;gap:16px;padding:16px 18px 16px 16px;border-radius:28px;background:color-mix(in srgb,var(--color-popover,var(--gw-panel)) 48%,transparent);border:1px solid color-mix(in srgb,var(--gw-line) 80%,transparent);box-shadow:0 30px 90px var(--gw-popover-shadow),inset 0 1px 0 color-mix(in srgb,var(--color-glass-highlight,#fff) 26%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3)}
+.gpc-settings-close{position:absolute;top:14px;right:14px;z-index:5}
+.gpc-settings-nav{flex:none;display:flex;align-items:center;justify-content:center}
+.gpc-settings-pane{flex:1;min-width:0;overflow:auto;scrollbar-width:thin;border-radius:18px;padding:24px 26px;border:1px solid color-mix(in srgb,var(--gw-line) 55%,transparent);background:color-mix(in srgb,var(--gw-panel) 38%,transparent);-webkit-backdrop-filter:blur(10px) saturate(1.15);backdrop-filter:blur(10px) saturate(1.15)}
+.gpc-settings-section{max-width:520px;margin:0 auto}
+.gpc-settings-h2{font-size:20px;font-weight:600;letter-spacing:-.03em;color:var(--gw-ink);margin:4px 0 6px}
+.gpc-settings-lead{font-size:11.5px;color:var(--gw-muted);line-height:1.6;margin:0 0 22px}
+.gpc-settings-section .gw-material-sample{margin-bottom:16px}
+.gpc-settings-section .gw-reset{margin-top:18px}
+@media (max-width:720px){
+  .gpc-settings-center{height:min(620px,calc(100svh - 24px));padding:12px;gap:10px;border-radius:20px}
+  .gpc-settings-pane{padding:18px 16px}
+  .gpc-settings-h2{font-size:17px}
+}
+@media (max-width:520px){
+  .gpc-settings-mask{padding:8px}
+  .gpc-settings-center{flex-direction:column;height:calc(100svh - 16px);overflow:auto}
+  .gpc-settings-nav{flex:none;height:auto}
+  .gpc-settings-nav .gn-scope,.gpc-settings-nav .gn-sidebar{height:auto;max-inline-size:none;inline-size:100%;min-block-size:0}
+  .gpc-settings-nav .gn-sidebar .gn-sidebar-body{max-block-size:150px}
+  .gpc-settings-pane{overflow:visible}
+}
 `;

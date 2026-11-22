@@ -22,9 +22,11 @@ type Props = {
   onClose: () => void;
   onUploaded: (message: string) => void;
   tokenRequired?: boolean;
+  /** 内嵌到站点设置内容区时：不渲染遮罩与关闭按钮，样式铺满容器 */
+  embedded?: boolean;
 };
 
-export default function PackageUpload({ open, onClose, onUploaded, tokenRequired }: Props) {
+export default function PackageUpload({ open, onClose, onUploaded, tokenRequired, embedded = false }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [drag, setDrag] = useState(false);
@@ -194,18 +196,23 @@ export default function PackageUpload({ open, onClose, onUploaded, tokenRequired
     onClose();
   };
 
-  return (
-    <div className="pc-modal-mask" onClick={close}>
-      <aside className="pc-up gw-glass" onClick={(e) => e.stopPropagation()} aria-label="上传套件">
-        <div className="pc-up-head">
-          <div>
-            <h2>上传套件</h2>
-            <p>把打包好的 .spk 拖进来，立刻出现在列表和 DSM 套件来源中。</p>
+  const panel = (
+      <aside
+        className={`pc-up gw-glass${embedded ? " pc-up-embedded" : ""}`}
+        onClick={embedded ? undefined : (e) => e.stopPropagation()}
+        aria-label="上传套件"
+      >
+        {!embedded && (
+          <div className="pc-up-head">
+            <div>
+              <h2>上传套件</h2>
+              <p>把打包好的 .spk 拖进来，立刻出现在列表和 DSM 套件来源中。</p>
+            </div>
+            <button type="button" className="gw-icon-button" aria-label="关闭上传" onClick={close}>
+              <X size={18} aria-hidden="true" />
+            </button>
           </div>
-          <button type="button" className="gw-icon-button" aria-label="关闭上传" onClick={close}>
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
+        )}
 
         <div
           className={`pc-up-drop${drag ? " is-drag" : ""}${file ? " has-file" : ""}`}
@@ -294,15 +301,19 @@ export default function PackageUpload({ open, onClose, onUploaded, tokenRequired
         )}
 
         <div className="pc-up-foot">
-          <button type="button" className="gw-button" onClick={close} disabled={busy}>
-            关闭
-          </button>
+          {!embedded && (
+            <button type="button" className="gw-button" onClick={close} disabled={busy}>
+              关闭
+            </button>
+          )}
           <button type="button" className="gw-button pc-up-send" onClick={send} disabled={!file || busy}>
             {busy ? <Loader2 size={14} className="pc-spin" aria-hidden="true" /> : <UploadCloud size={14} aria-hidden="true" />}
             {busy ? "上传中…" : "开始上传"}
           </button>
         </div>
       </aside>
-    </div>
   );
+
+  if (embedded) return panel;
+  return <div className="pc-modal-mask" onClick={close}>{panel}</div>;
 }
