@@ -331,9 +331,6 @@ export const styles = `
   border-radius: 9px;
   padding: 8px 10px;
 }
-.gw-adjust:hover {
-  background: var(--gw-hover);
-}
 .gw-icon-button {
   width: 34px;
   height: 34px;
@@ -341,9 +338,6 @@ export const styles = `
   place-items: center;
   border-radius: 50%;
   flex: none;
-}
-.gw-icon-button:hover {
-  background: var(--gw-hover);
 }
 .gw-bell {
   position: relative;
@@ -642,9 +636,6 @@ export const styles = `
   gap: 6px;
   font-size: 11px !important;
 }
-.gw-text-button:hover {
-  color: var(--gw-accent);
-}
 .gw-transaction {
   display: flex;
   align-items: center;
@@ -802,8 +793,9 @@ export const styles = `
   padding: 10px 17px;
   font-size: 11px;
   transition:
-    background 0.22s,
-    color 0.22s;
+    background-color 150ms ease-out,
+    color 150ms ease-out,
+    scale 150ms ease-out;
 }
 .gw-dock button svg {
   width: 15px;
@@ -813,8 +805,8 @@ export const styles = `
   color: var(--gw-dock-ink);
   box-shadow: 0 3px 7px var(--gw-dock-shadow);
 }
-.gw-dock button:not([aria-current]):hover {
-  background: var(--gw-dock-hover);
+.gw-dock button:not([aria-current]):not(:disabled):active {
+  scale: 0.96;
 }
 .gw-mobile-nav {
   display: none;
@@ -829,9 +821,6 @@ export const styles = `
   color: var(--gw-button-ink) !important;
   font-size: 11px !important;
   white-space: nowrap;
-}
-.gw-button:hover {
-  filter: brightness(1.13);
 }
 .gw-search {
   display: flex;
@@ -990,6 +979,7 @@ export const styles = `
   z-index: 20;
   max-height: calc(100svh - 128px);
   overflow: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--gw-scrollbar) transparent;
   right: 10px;
@@ -1050,6 +1040,12 @@ export const styles = `
     0 12px 20px -18px var(--gw-sample-shadow);
   font-size: 12px;
 }
+.gw-material-readout {
+  margin: -8px 0 14px;
+  font-size: 11px;
+  color: var(--gw-muted);
+  letter-spacing: 0.01em;
+}
 .gw-presets {
   display: flex;
   gap: 5px;
@@ -1062,8 +1058,11 @@ export const styles = `
   padding: 6px 0;
   font-size: 11px;
 }
-.gw-presets button:hover {
-  background: var(--gw-control-hover);
+.gw-presets button[aria-pressed="true"] {
+  border-color: var(--gw-accent);
+  background: var(--gw-income-surface);
+  color: var(--gw-accent);
+  font-weight: 600;
 }
 .gw-range {
   display: block;
@@ -1108,9 +1107,6 @@ export const styles = `
   padding: 8px;
   margin-top: 22px;
   font-size: 11px !important;
-}
-.gw-reset:hover {
-  background: var(--gw-control-hover);
 }
 .gw-notifications {
   position: absolute;
@@ -1356,6 +1352,7 @@ export const styles = `
     padding: 20px;
     max-height: calc(100svh - 90px);
     overflow: auto;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--gw-scrollbar) transparent;
   }
@@ -1437,6 +1434,18 @@ export const styles = `
     top: 70px;
     max-height: calc(100svh - 110px);
   }
+}
+@media (hover: hover) {
+  .gw-adjust:hover { background: var(--gw-hover); }
+  .gw-icon-button:hover { background: var(--gw-hover); }
+  .gw-text-button:hover { color: var(--gw-accent); }
+  .gw-button:hover { filter: brightness(1.13); }
+  .gw-presets button:hover { background: var(--gw-control-hover); }
+  .gw-reset:hover { background: var(--gw-control-hover); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gw-root button:not(:disabled) { transition-property: scale, background-color, color, border-color, opacity, filter, box-shadow; transition-duration: 150ms; transition-timing-function: ease-out; }
+  .gw-root button:not(:disabled):active { scale: 0.96; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gw-root * {

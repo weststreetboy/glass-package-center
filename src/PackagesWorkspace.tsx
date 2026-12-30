@@ -19,6 +19,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bell,
+  Calendar,
   Check,
   ChevronRight,
   CircleCheck,
@@ -26,20 +27,26 @@ import {
   Cpu,
   Download,
   ExternalLink,
+  FileText,
   Home,
   Layers,
   Moon,
+  MoreHorizontal,
   Package,
+  Paperclip,
   Pencil,
   Power,
   PowerOff,
   Search,
   Server,
   Settings2,
+  Share2,
   ShieldCheck,
   Sun,
+  Tag,
   Trash2,
   Upload,
+  Users,
   X,
   Boxes,
   Info,
@@ -62,12 +69,13 @@ export type GlassSettings = {
   edge: number;
 };
 
+// 全站统一玻璃外观的基准材质：高不透明中性磨砂，明暗主题自适应、不透出底层白块
 const defaults: GlassSettings = {
-  blur: 22,
-  opacity: 0.3,
-  saturation: 1.2,
+  blur: 24,
+  opacity: 0.88,
+  saturation: 1.15,
   tint: "#ffffff",
-  edge: 0.6,
+  edge: 0.26,
 };
 
 // 与 SSPKS-IMNKS 上游 conf/sspks.yaml footer.columns 保持一致
@@ -213,6 +221,7 @@ function StatBars({ values, fill }: { values: number[]; fill: (index: number, va
 const SOURCE_KEY = "wb_gpc_source_url";
 const SITE_NAME_KEY = "gpc_site_name";
 const SITE_LOGO_KEY = "gpc_site_logo";
+const GLASS_KEY = "gpc_glass_settings";
 type SourceCfg = {
   url: string;
   note: string;
@@ -316,6 +325,14 @@ const normalize = (v: Partial<GlassSettings>): GlassSettings => ({
   edge: bounded(v.edge ?? defaults.edge, 0, 1, defaults.edge),
   tint: /^#[0-9a-f]{6}$/i.test(v.tint ?? "") ? v.tint! : defaults.tint,
 });
+const readGlass = (): GlassSettings => {
+  try {
+    const raw = window.localStorage.getItem(GLASS_KEY);
+    return raw ? normalize(JSON.parse(raw) as Partial<GlassSettings>) : normalize(defaults);
+  } catch {
+    return normalize(defaults);
+  }
+};
 
 function ArchIcon({ arch }: { arch: string }) {
   return arch === "noarch" ? <ShieldCheck size={14} aria-hidden="true" /> : <Cpu size={14} aria-hidden="true" />;
@@ -351,7 +368,7 @@ export default function PackagesWorkspace({
     if (liquidPulseTimer.current) window.clearTimeout(liquidPulseTimer.current);
     liquidPulseTimer.current = window.setTimeout(() => setLiquidPulse(null), 900);
   }
-  const [material, setMaterial] = useState(() => normalize(defaults));
+  const [material, setMaterial] = useState(readGlass);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // 站点设置中心的当前分区：站点信息 / 上传套件 / 玻璃外观
   type SettingsSection = "site" | "upload" | "glass";
@@ -372,6 +389,7 @@ export default function PackagesWorkspace({
   // 运行时列表：容器内的服务返回内置 + 上传 + 扫描到的套件；静态打开时回落到内置数据
   const [pkgs, setPkgs] = useState<Pkg[]>(PACKAGES);
   const [serverMode, setServerMode] = useState(false);
+  const [staticPreview, setStaticPreview] = useState(() => window.location.protocol === "file:");
   const [tokenRequired, setTokenRequired] = useState(false);
   // 站点品牌定制：名称与 Logo 存在浏览器本地，纯静态页面也能生效
   const [siteName, setSiteName] = useState<string>(() => {
@@ -392,10 +410,12 @@ export default function PackagesWorkspace({
       if (Array.isArray(data?.packages) && data.packages.length) {
         setPkgs(data.packages as Pkg[]);
         setServerMode(true);
+        setStaticPreview(false);
         setTokenRequired(Boolean(data?.capabilities?.tokenRequired));
       }
     } catch {
-      // 以 file:// 或静态托管打开时没有接口，继续用内置数据
+      // 以 file:// 或静态托管打开时没有接口，继续用内置数据与本地演示
+      setStaticPreview(true);
     }
   };
 
@@ -410,8 +430,52 @@ export default function PackagesWorkspace({
     return () => window.removeEventListener("gpc:packages-updated", refresh);
   }, []);
 
+  // 页脚等外部入口可直接打开设置中心并定位到指定分区
+  useEffect(() => {
+    const open = (event: Event) => {
+      const section = (event as CustomEvent<{ section?: SettingsSection }>).detail?.section;
+      if (section === "site" || section === "upload" || section === "glass") setSettingsSection(section);
+      setSettingsOpen(true);
+      setAlerts(false);
+    };
+    window.addEventListener("gpc:open-settings", open);
+    return () => window.removeEventListener("gpc:open-settings", open);
+  }, []);
+
+  // 静态预览下把选择的 .spk 作为本地演示套件插入列表，便于验证上传与详情交互
+  const addLocalPackage = (file: File) => {
+    const base = file.name.replace(/\.spk$/i, "");
+    const pkg: Pkg = {
+      id: `local-${Date.now().toString(36)}`,
+      name: base,
+      en: base,
+      cat: "工具",
+      v: "1.0",
+      desc: "本地预览演示上传的套件，未写入 DSM 服务器。",
+      long: "本地预览演示上传的套件，未写入 DSM 服务器。",
+      arch: ["noarch"],
+      dsm: "7.0",
+      ch: "stable",
+      file: file.name,
+      size: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
+      sizeBytes: file.size,
+      icon: PACKAGES[0]?.icon ?? "",
+      official: false,
+      real: false,
+      origin: "upload",
+      online: true,
+    };
+    setPkgs((cur) => [pkg, ...cur.filter((item) => item.file !== pkg.file)]);
+  };
+
   const removePackage = async (p: Pkg) => {
     if (!window.confirm(`从套件中心移除「${p.name}」？安装包文件也会一并删除。`)) return;
+    if (staticPreview) {
+      setPkgs((cur) => cur.filter((item) => item.file !== p.file));
+      setSelected(null);
+      setNotice(`已在本地预览中移除「${p.name}」（未同步服务）`);
+      return;
+    }
     try {
       const res = await fetch(`api/packages/${encodeURIComponent(p.file)}`, { method: "DELETE" });
       const data = await res.json().catch(() => null);
@@ -459,10 +523,19 @@ export default function PackagesWorkspace({
     }
   };
 
-  useEffect(
-    () => setMaterial(normalize(defaults)),
-    [],
-  );
+  // 详情弹窗统一入口：服务模式走后端状态接口，静态预览仅切换本地展示状态
+  const toggleOnline = (p: Pkg) => {
+    const next = p.online === false;
+    if (!serverMode) {
+      if (!next && !window.confirm(`将「${p.name}」下线？此操作仅在本地预览中生效，不会同步到 DSM 套件中心。`)) return;
+      setPkgs((cur) => cur.map((item) => (item.file === p.file ? { ...item, online: next } : item)));
+      setSelected((cur) => (cur && cur.file === p.file ? { ...cur, online: next } : cur));
+      setNotice(next ? `「${p.name}」已在本地预览中上线（未同步服务）` : `「${p.name}」已在本地预览中下线（未同步服务）`);
+      return;
+    }
+    void setOnline(p, next);
+  };
+
   useEffect(() => setLocalTheme(theme), [theme]);
   useEffect(() => {
     if (settingsOpen)
@@ -558,6 +631,11 @@ export default function PackagesWorkspace({
   function updateGlass(patch: Partial<GlassSettings>) {
     const next = normalize({ ...material, ...patch });
     setMaterial(next);
+    try {
+      window.localStorage.setItem(GLASS_KEY, JSON.stringify(next));
+    } catch {
+      /* 隐私模式下可能禁用存储，忽略 */
+    }
   }
   function closeSettings() {
     setSettingsOpen(false);
@@ -642,6 +720,12 @@ export default function PackagesWorkspace({
     };
   }, []);
   function toggleTheme() {
+    const style = document.createElement("style");
+    style.textContent = "*,*::before,*::after{transition:none !important}";
+    document.head.appendChild(style);
+    void document.body.offsetHeight;
+    requestAnimationFrame(() => requestAnimationFrame(() => style.remove()));
+    setTimeout(() => style.remove(), 100);
     const scheme = root.current
       ? getComputedStyle(root.current).colorScheme
       : "normal";
@@ -945,6 +1029,10 @@ export default function PackagesWorkspace({
             ? `color-mix(in srgb, var(--color-background, Canvas) 80%, ${material.tint})`
             : material.tint,
           "--gw-edge": material.edge,
+          // 全站共享的玻璃材质变量：所有视图、卡片与弹窗都从此处派生
+          "--gpc-glass-opacity": `${Math.round(material.opacity * 100)}%`,
+          "--gpc-glass-level": material.opacity,
+          "--gpc-glass-edge": `${Math.round(material.edge * 100)}%`,
           ...style,
         } as CSSProperties
       }
@@ -1435,7 +1523,7 @@ export default function PackagesWorkspace({
                 />
               </div>
 
-              <div className="gpc-settings-pane gw-glass">
+              <div className="gpc-settings-pane">
                 {settingsSection === "site" && (
                   <div className="gpc-settings-section">
                     <h2 className="gpc-settings-h2">站点信息</h2>
@@ -1518,6 +1606,8 @@ export default function PackagesWorkspace({
                       embedded
                       onClose={closeSettings}
                       tokenRequired={tokenRequired}
+                      staticPreview={staticPreview}
+                      onLocalUpload={addLocalPackage}
                       onUploaded={(message) => {
                         setNotice(message);
                         void loadPackages();
@@ -1534,13 +1624,23 @@ export default function PackagesWorkspace({
                       <Layers size={28} strokeWidth={1.1} />
                       <span>实时材质预览</span>
                     </div>
+                    <p className="gw-material-readout">
+                      模糊 {Math.round(material.blur)}px · 不透明度 {Math.round(material.opacity * 100)}% · 饱和度 {Math.round(material.saturation * 100)}% · 边缘光 {Math.round(material.edge * 100)}%
+                    </p>
                     <div className="gw-presets" aria-label="玻璃预设">
                       {[
                         { name: "清透", value: { blur: 8, opacity: 0.12, saturation: 1.1, edge: 0.8 } },
                         { name: "磨砂", value: defaults },
-                        { name: "实心", value: { blur: 32, opacity: 0.86, saturation: 1, edge: 0.35 } },
+                        { name: "实心", value: { blur: 32, opacity: 0.9, saturation: 1, edge: 0.2 } },
                       ].map((p) => (
-                        <button key={p.name} type="button" onClick={() => updateGlass(p.value)}>{p.name}</button>
+                        <button
+                          key={p.name}
+                          type="button"
+                          aria-pressed={Math.round(material.blur) === p.value.blur && Math.round(material.opacity * 100) === Math.round(p.value.opacity * 100) && Math.round(material.saturation * 100) === Math.round(p.value.saturation * 100) && Math.round(material.edge * 100) === Math.round(p.value.edge * 100)}
+                          onClick={() => updateGlass(p.value)}
+                        >
+                          {p.name}
+                        </button>
                       ))}
                     </div>
                     {[
@@ -1577,72 +1677,196 @@ export default function PackagesWorkspace({
         )}
       </div>
 
-      {selected && (
-        <div className="pc-modal-mask" onClick={() => setSelected(null)}>
-          <aside className="pc-modal gw-glass" onClick={(e) => e.stopPropagation()} aria-label={`${selected.name} 详情`}>
-            <div className="pc-modal-head">
-              {selected.icon ? <img className="pc-icon-lg" src={selected.icon} alt="" /> : <span className="pc-icon-lg pc-icon-fallback"><Package size={30} /></span>}
-              <button type="button" className="gw-icon-button" aria-label="关闭详情" onClick={() => setSelected(null)}>
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-            <h2>{selected.name}</h2>
-            <span className="pc-modal-en">{displayPkgId(selected)}</span>
-            <span className="gw-mver">版本 {selected.v} · DSM {selected.dsm}+</span>
-            {serverMode && (
-              <div className="pc-state-row">
-                <span className={`pc-state ${selected.online === false ? "is-off" : "is-on"}`}>
-                  {selected.online === false ? "已下线 · DSM 套件中心不显示" : "已上线 · DSM 套件中心可见"}
-                </span>
-                <button
-                  type="button"
-                  className="gw-button pc-state-btn"
-                  onClick={() => void setOnline(selected, selected.online === false)}
-                >
-                  {selected.online === false ? (
-                    <Power size={13} aria-hidden="true" />
+      {selected && (() => {
+        const originLabel =
+          selected.origin === "upload"
+            ? "本地上传"
+            : selected.origin === "scan"
+              ? "目录自动扫描"
+              : "本地构建 · SSPKS-IMNKS";
+        const copyText = (text: string, message: string) => {
+          const done = () => setNotice(message);
+          if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+          } else fallbackCopy(text, done);
+        };
+        const detailRows = [
+          { label: "分类", group: "基本信息", status: "已确认", tone: "done", value: selected.cat },
+          { label: "版本", group: "版本", status: "已发布", tone: "done", value: selected.v },
+          { label: "支持架构", group: "兼容性", status: "已适配", tone: "done", value: selected.arch.join(" · ") },
+          { label: "最低 DSM", group: "兼容性", status: "已适配", tone: "done", value: `DSM ${selected.dsm}+` },
+          {
+            label: "渠道",
+            group: "发布",
+            status: selected.ch === "stable" ? "稳定版" : "测试版",
+            tone: selected.ch === "stable" ? "done" : "progress",
+            value: selected.ch === "stable" ? "稳定" : "测试",
+          },
+          { label: "体积", group: "分发", status: "可下载", tone: "done", value: selected.size },
+          {
+            label: "来源",
+            group: "来源",
+            status: selected.online === false ? "已下线" : "在线",
+            tone: selected.online === false ? "pending" : "done",
+            value: originLabel,
+          },
+        ];
+        return (
+          <div className="pc-modal-mask" onClick={() => setSelected(null)}>
+            <section
+              className="pd-card"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="pd-detail-title"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <header className="pd-head">
+                <nav className="pd-crumbs" aria-label="详情路径">
+                  <span>{siteName}</span>
+                  <span className="pd-crumb-sep" aria-hidden="true">/</span>
+                  <span>全部套件</span>
+                  <span className="pd-crumb-sep" aria-hidden="true">/</span>
+                  <span className="pd-crumb-current">{selected.name}</span>
+                </nav>
+                <div className="pd-head-actions">
+                  <button
+                    type="button"
+                    className="pd-ghost-btn"
+                    aria-label="复制套件来源地址"
+                    title="复制套件来源地址"
+                    onClick={() => copyText(currentSiteUrl() || source.url, "套件来源地址已复制")}
+                  >
+                    <Share2 size={16} aria-hidden="true" />
+                  </button>
+                  <button type="button" className="pd-ghost-btn" aria-label="关闭详情" onClick={() => setSelected(null)}>
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </header>
+
+              <div className="pd-body">
+                <div className="pd-title-row pd-reveal" style={{ animationDelay: "0ms" }}>
+                  {selected.icon ? (
+                    <img className="pd-icon" src={selected.icon} alt="" />
                   ) : (
-                    <PowerOff size={13} aria-hidden="true" />
+                    <span className="pd-icon pd-icon-fallback"><Package size={24} aria-hidden="true" /></span>
                   )}
-                  {selected.online === false ? "上线" : "下线"}
-                </button>
+                  <div className="pd-title-text">
+                    <h2 className="pd-title" id="pd-detail-title">{selected.name}</h2>
+                    <span className="pd-subtitle">{displayPkgId(selected)}</span>
+                  </div>
+                </div>
+
+                <div className="pd-meta">
+                  <div className="pd-meta-item pd-reveal" style={{ animationDelay: "100ms" }}>
+                    <span className="pd-meta-label"><MoreHorizontal size={15} aria-hidden="true" />状态</span>
+                    <span className={`pd-state-badge ${selected.online === false ? "is-off" : "is-on"}`}>
+                      <span className="pd-dot" aria-hidden="true" />
+                      {selected.online === false ? "已下线 · DSM 不显示" : "已上线 · DSM 可见"}
+                    </span>
+                  </div>
+                  <div className="pd-meta-item pd-reveal" style={{ animationDelay: "100ms" }}>
+                    <span className="pd-meta-label"><Users size={15} aria-hidden="true" />来源</span>
+                    <span className="pd-meta-value">{originLabel}</span>
+                  </div>
+                  <div className="pd-meta-item pd-reveal" style={{ animationDelay: "100ms" }}>
+                    <span className="pd-meta-label"><Calendar size={15} aria-hidden="true" />版本 / DSM</span>
+                    <span className="pd-meta-value pd-nums">
+                      {selected.v} <ArrowRight size={14} className="pd-arrow" aria-hidden="true" /> DSM {selected.dsm}+
+                    </span>
+                  </div>
+                  <div className="pd-meta-item pd-reveal" style={{ animationDelay: "200ms" }}>
+                    <span className="pd-meta-label"><Tag size={15} aria-hidden="true" />标签</span>
+                    <div className="pd-tags">
+                      <span className="pd-chip">{selected.cat}</span>
+                      {selected.arch.map((a) => (
+                        <span className="pd-chip" key={a}><ArchIcon arch={a} />{a}</span>
+                      ))}
+                      <span className="pd-chip">{selected.ch === "stable" ? "稳定版" : "测试版"}</span>
+                    </div>
+                  </div>
+                  <div className="pd-meta-item pd-meta-wide pd-reveal" style={{ animationDelay: "200ms" }}>
+                    <span className="pd-meta-label"><FileText size={15} aria-hidden="true" />描述</span>
+                    <p className="pd-desc">{selected.long}</p>
+                  </div>
+                </div>
+
+                <section className="pd-section pd-reveal" style={{ animationDelay: "300ms" }}>
+                  <div className="pd-section-head">
+                    <h3><Paperclip size={16} aria-hidden="true" />安装包 <span className="pd-count">1</span></h3>
+                  </div>
+                  <div className="pd-attach-grid">
+                    <button type="button" className="pd-attach" onClick={() => download(selected)}>
+                      <span className="pd-file-icon"><Package size={22} aria-hidden="true" /></span>
+                      <span className="pd-attach-text">
+                        <strong>{selected.file}</strong>
+                        <span className="pd-nums">{selected.size} · SPK</span>
+                      </span>
+                    </button>
+                  </div>
+                </section>
+
+                <section className="pd-section pd-reveal" style={{ animationDelay: "400ms" }}>
+                  <h3 className="pd-section-title">详细信息</h3>
+                  <div className="pd-table-wrap">
+                    <table className="pd-table">
+                      <thead>
+                        <tr>
+                          <th scope="col" className="pd-col-no">No</th>
+                          <th scope="col">项目</th>
+                          <th scope="col">类别</th>
+                          <th scope="col">状态</th>
+                          <th scope="col" className="pd-col-val">值</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detailRows.map((row, i) => (
+                          <tr key={row.label}>
+                            <td className="pd-muted pd-nums">{i + 1}</td>
+                            <td className="pd-strong">{row.label}</td>
+                            <td className="pd-muted">{row.group}</td>
+                            <td><span className={`pd-row-badge is-${row.tone}`}>{row.status}</span></td>
+                            <td className="pd-val pd-nums">{row.value}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                <div className="pd-foot pd-reveal" style={{ animationDelay: "500ms" }}>
+                  <button type="button" className="pd-primary" onClick={() => download(selected)}>
+                    <ArrowDownToLine size={16} aria-hidden="true" />下载安装包（{selected.size}）
+                  </button>
+                  <div className="pd-foot-actions">
+                    <button
+                      type="button"
+                      className="pd-secondary"
+                      onClick={() => toggleOnline(selected)}
+                    >
+                      {selected.online === false ? (
+                        <Power size={14} aria-hidden="true" />
+                      ) : (
+                        <PowerOff size={14} aria-hidden="true" />
+                      )}
+                      {selected.online === false ? "上线" : "下线"}
+                    </button>
+                    {serverMode && selected.origin && selected.origin !== "builtin" && (
+                      <button
+                        type="button"
+                        className="pd-secondary is-danger"
+                        onClick={() => void removePackage(selected)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />从套件中心移除
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-            )}
-            <p className="gw-mdesc">{selected.long}</p>
-            <div className="mtitle">详细信息</div>
-            <dl className="kv">
-              <dt>分类</dt><dd>{selected.cat}</dd>
-              <dt>版本</dt><dd>{selected.v}</dd>
-              <dt>支持架构</dt><dd>{selected.arch.join(" · ")}</dd>
-              <dt>最低 DSM</dt><dd>DSM {selected.dsm}+</dd>
-              <dt>渠道</dt><dd>{selected.ch === "stable" ? "稳定版" : "测试版"}</dd>
-              <dt>体积</dt><dd>{selected.size}</dd>
-              <dt>来源</dt>
-              <dd>
-                {selected.origin === "upload"
-                  ? "本地上传"
-                  : selected.origin === "scan"
-                    ? "目录自动扫描"
-                    : "本地构建 · SSPKS-IMNKS"}
-              </dd>
-            </dl>
-            <div className="mtitle">支持架构</div>
-            <div className="march">
-              {selected.arch.map((a) => (
-                <span className="tag arch pc-tag-arch" key={a}><ArchIcon arch={a} />{a}</span>
-              ))}
-            </div>
-            <button className="btn" type="button" onClick={() => download(selected)}>
-              <ArrowDownToLine size={17} aria-hidden="true" />下载安装包（{selected.size}）
-            </button>
-            {serverMode && selected.origin && selected.origin !== "builtin" && (
-              <button className="gw-button pc-remove" type="button" onClick={() => void removePackage(selected)}>
-                <Trash2 size={14} aria-hidden="true" />从套件中心移除
-              </button>
-            )}
-          </aside>
-        </div>
-      )}
+            </section>
+          </div>
+        );
+      })()}
 
       {notice && (
         <div className="gw-toast" role="status">
@@ -1678,8 +1902,13 @@ const pcStyles = `
   .gpc-rail-tools{display:none}
   .gw-tool-mobile{display:grid}
 }
-.pc-card{cursor:pointer;display:flex;flex-direction:column;gap:12px;transition:transform .18s ease,box-shadow .18s ease}
-.pc-card:hover,.pc-card:focus-visible{transform:translateY(-3px)}
+.pc-card{cursor:pointer;display:flex;flex-direction:column;gap:12px;transition:transform 150ms ease-out,box-shadow 150ms ease-out}
+@media (hover: hover) and (prefers-reduced-motion: no-preference){
+  .pc-card:hover{transform:translateY(-3px)}
+}
+@media (prefers-reduced-motion: no-preference){
+  .pc-card:focus-visible{transform:translateY(-3px)}
+}
 .pc-card-top{display:flex;align-items:center;gap:11px}
 .pc-icon{width:46px;height:46px;border-radius:11px;object-fit:cover;flex:none;background:rgba(127,127,127,.12)}
 .pc-icon-sm{width:32px;height:32px;border-radius:8px;object-fit:cover;flex:none;background:rgba(127,127,127,.12)}
@@ -1730,7 +1959,9 @@ const pcStyles = `
 .pc-friends-col{display:flex;align-items:center;gap:9px 12px;flex-wrap:wrap}
 .pc-friends-col strong{font-size:10.5px;font-weight:500;color:var(--gw-muted);white-space:nowrap}
 .pc-friends-col a{font-size:10.5px;color:var(--gw-accent);text-decoration:none;white-space:nowrap}
-.pc-friends-col a:hover{text-decoration:underline}
+@media (hover: hover){
+  .pc-friends-col a:hover{text-decoration:underline}
+}
 .pc-stat-foot{display:flex;align-items:baseline;gap:6px;margin:13px 0 0;font-size:11px}
 .pc-stat-foot>span{font-weight:600;color:var(--gw-ink)}
 .pc-stat-foot em{display:inline-flex;align-items:center;gap:2px;font-style:normal;font-weight:600;white-space:nowrap}
@@ -1784,13 +2015,107 @@ html[data-host-theme="dark"] .pc-stat-foot em.is-down{color:#f87171}
 .pc-about strong{color:var(--gw-ink)}
 .pc-about-link{margin-top:18px;text-decoration:none}
 .gw-badge{padding:3px 6px;border-radius:5px}
-.pc-modal-mask{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.42);backdrop-filter:blur(4px);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:48px 16px}
-.pc-modal{border-radius:22px;width:min(560px,100%);padding:26px;background:var(--gw-popover)}
-.pc-modal-head{display:flex;align-items:flex-start;justify-content:space-between}
-.pc-modal h2{font-size:22px;font-weight:600;letter-spacing:-0.03em;margin-top:14px}
-.pc-modal-en{font-size:12px;color:var(--gw-muted)}
-.pc-modal .gw-mver{display:inline-block;margin-top:12px;font-size:11px;color:var(--gw-accent);background:var(--gw-income-surface);padding:4px 10px;border-radius:7px}
-.pc-modal .gw-mdesc{margin-top:16px;color:var(--gw-muted);font-size:12.5px;line-height:1.7}
+.pc-modal-mask{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.42);backdrop-filter:blur(4px);display:flex;align-items:flex-start;justify-content:center;overflow:auto;overscroll-behavior:contain;padding:32px 16px}
+/* 套件详情：项目详情视图（面包屑 + 元信息网格 + 附件 + 明细表） */
+.pd-card{width:min(760px,100%);border-radius:22px;border:1px solid transparent;background:var(--gw-popover);box-shadow:0 0 0 1px oklch(0 0 0/.06),0 1px 2px -1px oklch(0 0 0/.06),0 2px 4px 0 oklch(0 0 0/.04);overflow:hidden;overscroll-behavior:contain}
+html[data-host-theme="dark"] .pd-card{box-shadow:0 0 0 1px oklch(1 0 0/.08)}
+.pd-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--gw-line);background:color-mix(in srgb,var(--gw-goal-surface) 50%,transparent)}
+.pd-crumbs{display:flex;align-items:center;gap:7px;min-width:0;flex-wrap:wrap;font-size:12px;color:var(--gw-muted);line-height:1.5}
+.pd-crumb-sep{opacity:.55}
+.pd-crumb-current{color:var(--gw-ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(280px,45vw)}
+.pd-head-actions{display:flex;align-items:center;gap:4px;flex:none}
+.pd-ghost-btn{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;color:var(--gw-muted);transition:background-color 150ms ease-out,color 150ms ease-out,scale 150ms ease-out}
+.pd-ghost-btn svg{stroke-width:1.6}
+.pd-body{padding:24px 28px 26px;display:flex;flex-direction:column;gap:24px}
+.pd-title-row{display:flex;align-items:center;gap:14px;min-width:0}
+.pd-icon{width:52px;height:52px;flex:none;border-radius:14px;object-fit:cover;outline:1px solid oklch(0 0 0/.1);outline-offset:-1px}
+html[data-host-theme="dark"] .pd-icon{outline-color:oklch(1 0 0/.1)}
+.pd-icon-fallback{display:grid;place-items:center;background:var(--gw-income-surface);color:var(--gw-accent);outline:none}
+.pd-title-text{min-width:0;display:flex;flex-direction:column;gap:3px}
+.pd-title{font-size:26px;font-weight:700;line-height:1.2;letter-spacing:-.02em;color:var(--gw-ink);text-wrap:balance;overflow-wrap:anywhere}
+.pd-subtitle{font-size:12px;color:var(--gw-muted);line-height:1.4}
+.pd-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 20px}
+.pd-meta-item{min-width:0;display:flex;flex-direction:column;gap:7px}
+.pd-meta-wide{grid-column:1 / -1}
+.pd-meta-label{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--gw-muted);line-height:1.4}
+.pd-meta-label svg{flex:none;stroke-width:1.6}
+.pd-meta-value{font-size:13px;font-weight:500;color:var(--gw-ink);line-height:1.5;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;overflow-wrap:anywhere}
+.pd-arrow{color:var(--gw-muted);flex:none;stroke-width:1.6}
+.pd-nums{font-variant-numeric:tabular-nums}
+.pd-state-badge{display:inline-flex;align-items:center;gap:7px;width:fit-content;max-width:100%;padding:4px 10px;border-radius:8px;border:1px solid var(--gw-line);font-size:12px;font-weight:600;line-height:1.4;white-space:nowrap}
+.pd-state-badge.is-on{color:var(--gw-accent);background:var(--gw-panel);border-color:var(--gw-accent)}
+.pd-state-badge.is-off{color:#b42318;background:var(--gw-panel);border-color:#b42318}
+html[data-host-theme="dark"] .pd-state-badge.is-off{color:#f87171;border-color:#f87171}
+.pd-dot{width:7px;height:7px;flex:none;border-radius:50%;background:currentColor}
+@media (prefers-reduced-motion: no-preference){
+  .pd-state-badge.is-on .pd-dot{animation:pd-pulse 2s ease-in-out infinite}
+}
+@keyframes pd-pulse{50%{opacity:.35}}
+.pd-tags{display:flex;flex-wrap:wrap;gap:6px}
+.pd-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:7px;border:1px solid var(--gw-line);background:var(--gw-goal-surface);color:var(--gw-ink);font-size:11.5px;font-weight:500;line-height:1.45;white-space:nowrap}
+.pd-chip svg{width:12px;height:12px;stroke-width:1.6;color:var(--gw-muted)}
+.pd-desc{font-size:13px;line-height:1.6;color:var(--gw-ink);opacity:.85;max-width:68ch;text-wrap:pretty;overflow-wrap:anywhere}
+.pd-section{display:flex;flex-direction:column;gap:12px}
+.pd-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pd-section-head h3,.pd-section-title{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--gw-ink);line-height:1.4}
+.pd-section-head h3 svg{stroke-width:1.6;color:var(--gw-muted)}
+.pd-count{padding:1px 7px;border-radius:6px;background:var(--gw-goal-surface);color:var(--gw-muted);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.pd-attach{display:flex;align-items:center;gap:10px;min-width:0;min-height:64px;padding:10px 12px;border-radius:12px;border:1px solid var(--gw-line);background:var(--gw-goal-surface);text-align:start;transition:background-color 150ms ease-out,border-color 150ms ease-out,scale 150ms ease-out}
+.pd-file-icon{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:10px;background:var(--gw-income-surface);color:var(--gw-accent)}
+.pd-file-icon svg{stroke-width:1.6}
+.pd-attach-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pd-attach-text strong{font-size:12px;font-weight:600;color:var(--gw-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-attach-text>span{font-size:11px;color:var(--gw-muted)}
+.pd-table-wrap{overflow-x:auto;overscroll-behavior:contain;border:1px solid var(--gw-line);border-radius:12px}
+.pd-table{width:100%;min-width:470px;border-collapse:collapse;font-size:12.5px;text-align:start}
+.pd-table th{padding:9px 12px;font-size:11px;font-weight:600;color:var(--gw-muted);background:var(--gw-goal-surface);border-bottom:1px solid var(--gw-line);white-space:nowrap}
+.pd-table td{padding:10px 12px;border-bottom:1px solid var(--gw-line);line-height:1.45;vertical-align:middle}
+.pd-table tbody tr:last-child td{border-bottom:0}
+.pd-col-no{width:44px}
+.pd-col-val{text-align:end;white-space:nowrap}
+.pd-val{text-align:end;font-weight:500;color:var(--gw-ink);white-space:nowrap}
+.pd-muted{color:var(--gw-muted)}
+.pd-strong{font-weight:600;color:var(--gw-ink);white-space:nowrap}
+.pd-row-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;line-height:1.5;white-space:nowrap}
+.pd-row-badge.is-done{color:var(--gw-accent);background:var(--gw-panel)}
+.pd-row-badge.is-progress{color:#b45309;background:color-mix(in srgb,#b45309 12%,var(--color-card))}
+.pd-row-badge.is-pending{color:var(--gw-muted);background:var(--gw-goal-surface)}
+html[data-host-theme="dark"] .pd-row-badge.is-progress{color:#fbbf24}
+.pd-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:2px}
+.gw-root button.pd-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 18px 9px 16px;border-radius:11px;border:1px solid transparent;background:var(--gw-accent);color:var(--gw-brand-ink);font-size:13px;font-weight:600;line-height:1.4;white-space:nowrap;transition:opacity 150ms ease-out,scale 150ms ease-out}
+.pd-primary svg{stroke-width:1.8}
+.pd-foot-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gw-root button.pd-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 12px 7px 10px;border-radius:10px;border:1px solid var(--gw-line);background:var(--gw-goal-surface);color:var(--gw-ink);font-size:12px;font-weight:500;white-space:nowrap;transition:background-color 150ms ease-out,scale 150ms ease-out}
+.pd-secondary svg{stroke-width:1.6}
+.gw-root button.pd-secondary.is-danger{color:#b42318;border-color:rgba(180,35,24,.35)}
+html[data-host-theme="dark"] .gw-root button.pd-secondary.is-danger{color:#f87171;border-color:rgba(248,113,113,.4)}
+.pd-card button:not(:disabled):active{scale:.96}
+@media (hover: hover){
+  .pd-ghost-btn:hover{background:var(--gw-goal-surface);color:var(--gw-ink)}
+  .pd-attach:hover{border-color:var(--gw-accent)}
+  .gw-root button.pd-secondary:hover{background:var(--gw-income-surface)}
+  .gw-root button.pd-primary:hover{opacity:.9}
+}
+@media (prefers-reduced-motion: reduce){
+  .pd-reveal{animation:pd-fade 300ms ease-out both}
+}
+@media (prefers-reduced-motion: no-preference){
+  .pd-reveal{animation:pd-enter 300ms cubic-bezier(0.2, 0, 0, 1) both}
+}
+@keyframes pd-enter{from{opacity:0;filter:blur(4px);transform:translateY(12px)}to{opacity:1;filter:blur(0);transform:translateY(0)}}
+@keyframes pd-fade{from{opacity:0}to{opacity:1}}
+@media (max-width:700px){
+  .pd-body{padding:20px 16px 22px;gap:20px}
+  .pd-meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .pd-title{font-size:22px}
+  .pd-icon{width:44px;height:44px;border-radius:12px}
+}
+@media (max-width:440px){
+  .pd-meta{grid-template-columns:1fr}
+  .pd-foot{align-items:stretch}
+  .pd-primary,.pd-foot-actions{width:100%}
+  .pd-foot-actions .pd-secondary{flex:1}
+}
 @media (max-width:700px){
   .pc-search{min-width:100%}
   .pc-list-size{display:none}
@@ -1822,8 +2147,16 @@ html[data-host-theme="dark"] .pc-stat-foot em.is-down{color:#f87171}
 .pc-up-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:16px}
 .pc-up-head h2{font-size:18px;font-weight:600;letter-spacing:-0.02em}
 .pc-up-head p{font-size:11.5px;color:var(--gw-muted);line-height:1.6;margin-top:5px}
-.pc-up-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;padding:30px 18px;border-radius:16px;border:1.5px dashed var(--gw-line);background:var(--gw-goal-surface);cursor:pointer;transition:border-color .18s ease,background .18s ease,transform .18s ease}
-.pc-up-drop:hover{border-color:var(--gw-accent);transform:translateY(-1px)}
+.pc-up-drop{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;padding:30px 18px;border-radius:16px;border:1.5px dashed var(--gw-line);background:var(--gw-goal-surface);cursor:pointer;transition:border-color 150ms ease-out,background-color 150ms ease-out,transform 150ms ease-out}
+.pc-up-file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:2}
+.pc-up-drop-inner{display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none}
+.pc-up-preview-note{margin:10px 0 0;font-size:11px;line-height:1.55;color:var(--gw-muted)}
+@media (hover: hover){
+  .pc-up-drop:hover{border-color:var(--gw-accent)}
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference){
+  .pc-up-drop:hover{transform:translateY(-1px)}
+}
 .pc-up-drop.is-drag{border-color:var(--gw-accent);border-style:solid;background:var(--gw-income-surface)}
 .pc-up-drop.has-file{border-style:solid;border-color:var(--gw-accent)}
 .pc-up-drop strong{font-size:12.5px;font-weight:600;word-break:break-all}
@@ -1848,26 +2181,71 @@ html[data-host-theme="dark"] .pc-stat-foot em.is-down{color:#f87171}
 
 /* ===== 站点设置中心：左侧可展开玻璃侧边栏 + 右侧分区内容 ===== */
 .gpc-settings-mask{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:18px;background:color-mix(in srgb,var(--gw-shadow,#000) 32%,transparent);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-.gpc-settings-center{position:relative;width:min(900px,100%);height:min(600px,calc(100svh - 36px));display:flex;gap:16px;padding:16px 18px 16px 16px;border-radius:28px;background:color-mix(in srgb,var(--color-popover,var(--gw-panel)) 48%,transparent);border:1px solid color-mix(in srgb,var(--gw-line) 80%,transparent);box-shadow:0 30px 90px var(--gw-popover-shadow),inset 0 1px 0 color-mix(in srgb,var(--color-glass-highlight,#fff) 26%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3)}
+.gpc-settings-center{position:relative;width:min(900px,100%);height:min(600px,calc(100svh - 36px));display:flex;gap:16px;padding:16px 18px 16px 16px;border-radius:28px;background:color-mix(in srgb,var(--gw-panel) 88%,var(--gw-ink) 12%);border:1px solid color-mix(in srgb,var(--gw-line) 80%,transparent);box-shadow:0 30px 90px var(--gw-popover-shadow),inset 0 1px 0 color-mix(in srgb,var(--color-glass-highlight,#fff) 26%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.15);backdrop-filter:blur(24px) saturate(1.15)}
 .gpc-settings-close{position:absolute;top:14px;right:14px;z-index:5}
-.gpc-settings-nav{flex:none;display:flex;align-items:center;justify-content:center}
-.gpc-settings-pane{flex:1;min-width:0;overflow:auto;scrollbar-width:thin;border-radius:18px;padding:24px 26px;border:1px solid color-mix(in srgb,var(--gw-line) 55%,transparent);background:color-mix(in srgb,var(--gw-panel) 38%,transparent);-webkit-backdrop-filter:blur(10px) saturate(1.15);backdrop-filter:blur(10px) saturate(1.15)}
+.gpc-settings-nav{position:relative;flex:none;display:flex;align-items:stretch;justify-content:center;padding-top:13px}
+/* 左右分区之间只留一条 1px 竖线，不再用矩形描边容器区分 */
+.gpc-settings-nav:after{content:"";position:absolute;top:10px;bottom:10px;right:-8px;width:1px;background:color-mix(in srgb,var(--gw-ink) 14%,transparent);pointer-events:none}
+.gpc-settings-nav .gn-sidebar{height:100%;min-block-size:0;max-block-size:none;padding-top:2px}
+/* 去掉侧边栏白色实底，仅保留与弹窗一致的通透玻璃质感 */
+.gpc-settings-nav .gn-sidebar-surface{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+.gpc-settings-pane{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:12px 26px 24px;border:0;border-radius:0;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;--gw-muted:color-mix(in srgb,var(--gw-ink) 78%,transparent)}
+/* 右侧内容区不再挂 gw-glass：强制透明无框，避免统一玻璃规则重新注入矩形描边 */
+.gw-root .gpc-settings-pane{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .gpc-settings-section{max-width:520px;margin:0 auto}
-.gpc-settings-h2{font-size:20px;font-weight:600;letter-spacing:-.03em;color:var(--gw-ink);margin:4px 0 6px}
-.gpc-settings-lead{font-size:11.5px;color:var(--gw-muted);line-height:1.6;margin:0 0 22px}
-.gpc-settings-section .gw-material-sample{margin-bottom:16px}
+.gpc-settings-h2{font-size:20px;font-weight:600;letter-spacing:-.03em;color:var(--gw-ink);margin:0 0 6px}
+.gpc-settings-lead{font-size:12px;color:color-mix(in srgb,var(--gw-ink) 82%,transparent);line-height:1.6;margin:0 0 22px}
+.gpc-settings-pane .gw-set-hint{font-size:11px;color:color-mix(in srgb,var(--gw-ink) 78%,transparent)}
+.gpc-settings-section .gw-material-sample{margin-bottom:8px}
 .gpc-settings-section .gw-reset{margin-top:18px}
 @media (max-width:720px){
   .gpc-settings-center{height:min(620px,calc(100svh - 24px));padding:12px;gap:10px;border-radius:20px}
-  .gpc-settings-pane{padding:18px 16px}
+  .gpc-settings-nav{padding-top:11px}
+  .gpc-settings-nav:after{right:-5px}
+  .gpc-settings-pane{padding:11px 16px 18px}
   .gpc-settings-h2{font-size:17px}
 }
 @media (max-width:520px){
   .gpc-settings-mask{padding:8px}
-  .gpc-settings-center{flex-direction:column;height:calc(100svh - 16px);overflow:auto}
-  .gpc-settings-nav{flex:none;height:auto}
+  .gpc-settings-center{flex-direction:column;height:calc(100svh - 16px);overflow:auto;overscroll-behavior:contain}
+  .gpc-settings-nav{flex:none;height:auto;padding-top:0;align-items:center}
+  .gpc-settings-nav:after{top:auto;bottom:-5px;left:8px;right:8px;width:auto;height:1px}
+  .gpc-settings-pane{padding:14px 16px 18px}
+  .gpc-settings-h2{margin:4px 0 6px}
   .gpc-settings-nav .gn-scope,.gpc-settings-nav .gn-sidebar{height:auto;max-inline-size:none;inline-size:100%;min-block-size:0}
   .gpc-settings-nav .gn-sidebar .gn-sidebar-body{max-block-size:150px}
   .gpc-settings-pane{overflow:visible}
+}
+
+/* ===== 全站统一玻璃外观：所有视图、卡片与弹窗共享同一材质 ===== */
+.gw-root{
+  --gw-muted:color-mix(in srgb,var(--gw-ink) 78%,transparent);
+  /* 由 --gw-panel 与主题自适应色调合成底色，再按不透明度透明化：避免清透预设把文字色 --gw-ink 混进背景导致整块变黑 */
+  --gpc-glass-tint:color-mix(in srgb,var(--gw-panel) 82%,var(--gw-tint));
+  /* 不透明度做非线性映射：默认 88% 接近实心（透出约 3%，文字不重影），清透 12% 保留约 39% 透出 */
+  --gpc-glass-alpha:calc((var(--gpc-glass-level,0.88) * 48 + 55) * 1%);
+  --gpc-glass-bg:color-mix(in srgb,var(--gpc-glass-tint) var(--gpc-glass-alpha),transparent);
+  --gpc-glass-border:1px solid color-mix(in srgb,var(--gw-line) 80%,transparent);
+  --gpc-glass-shadow:0 30px 90px var(--gw-popover-shadow),inset 0 1px 0 color-mix(in srgb,var(--color-glass-highlight,#fff) var(--gpc-glass-edge),transparent);
+  --gpc-glass-blur:blur(var(--gw-blur)) saturate(var(--gw-saturation));
+  --gpc-glass-muted:color-mix(in srgb,var(--gw-ink) 78%,transparent);
+  --gw-field:color-mix(in srgb,var(--gw-ink) 6%,var(--gpc-glass-tint));
+}
+.gw-root .gw-glass:before{opacity:0}
+.gw-root .gw-glass,.gw-root .gw-panel,.gw-root .pc-card,.gw-root .pc-friends,.gw-root .pc-source-card,.gw-root .pd-card,.gw-root .pc-up,.gw-root .gpc-settings-center,.gw-root .sp-panel,.gw-root .gw-material-sample{
+  background:var(--gpc-glass-bg);
+  border:var(--gpc-glass-border);
+  box-shadow:var(--gpc-glass-shadow);
+  -webkit-backdrop-filter:var(--gpc-glass-blur);
+  backdrop-filter:var(--gpc-glass-blur);
+}
+.pc-up-embedded{background:transparent!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.gw-root .nimbus-nav .nimbus-glass,.gw-root .nimbus-nav[data-refract="on"] .nimbus-glass{
+  background:var(--gpc-glass-bg);
+  box-shadow:var(--gpc-glass-shadow);
+  -webkit-backdrop-filter:var(--gpc-glass-blur);
+  backdrop-filter:var(--gpc-glass-blur);
+  --n-fg:var(--gw-ink);
+  --n-fg-soft:var(--gpc-glass-muted);
 }
 `;

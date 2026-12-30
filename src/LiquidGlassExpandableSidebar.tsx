@@ -127,7 +127,9 @@ const navigationStyles = `
   padding: 0;
   flex: 0 0 44px;
 }
-.gn-sidebar :is(button, a):hover { background: color-mix(in srgb, var(--gn-card) 20%, transparent); }
+@media (hover: hover) {
+  .gn-sidebar :is(button, a):hover { background: color-mix(in srgb, var(--gn-card) 20%, transparent); }
+}
 .gn-sidebar :is(a, button, input):focus-visible { position: relative; z-index: 1; outline-offset: -2px; box-shadow: none; }
 .gn-sidebar svg { inline-size: 17px; block-size: 17px; stroke-width: 1.8; flex: none; }
 
@@ -202,6 +204,7 @@ const navigationStyles = `
   min-block-size: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--gn-ink) 28%, transparent) transparent;
 }
@@ -294,7 +297,10 @@ const navigationStyles = `
   border-radius: 7px;
   box-shadow: 0 4px 12px color-mix(in srgb, var(--gn-shadow) 18%, transparent);
 }
-.gn-sidebar[data-expanded="false"] a:is(:hover, :focus-visible) .gn-sidebar-label { display: block; }
+.gn-sidebar[data-expanded="false"] a:focus-visible .gn-sidebar-label { display: block; }
+@media (hover: hover) {
+  .gn-sidebar[data-expanded="false"] a:hover .gn-sidebar-label { display: block; }
+}
 
 @media (forced-colors: active) {
   .gn-sidebar a { color: LinkText; }

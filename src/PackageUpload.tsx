@@ -24,9 +24,15 @@ type Props = {
   tokenRequired?: boolean;
   /** 内嵌到站点设置内容区时：不渲染遮罩与关闭按钮，样式铺满容器 */
   embedded?: boolean;
+  /** 静态预览（无后端 API）：上传走本地演示，不请求服务器 */
+  staticPreview?: boolean;
+  /** 静态预览下选择的文件回调，用于把演示套件插入列表 */
+  onLocalUpload?: (file: File) => void;
 };
 
-export default function PackageUpload({ open, onClose, onUploaded, tokenRequired, embedded = false }: Props) {
+export default function PackageUpload({
+  open, onClose, onUploaded, tokenRequired, embedded = false, staticPreview = false, onLocalUpload,
+}: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [drag, setDrag] = useState(false);
@@ -85,6 +91,27 @@ export default function PackageUpload({ open, onClose, onUploaded, tokenRequired
     setBusy(true);
     setError("");
     setProgress(0);
+
+    // 静态预览（file:// 或纯静态托管）没有上传接口：本地演示流程，避免报「网络连接中断」
+    if (staticPreview) {
+      for (const pct of [28, 64, 100]) {
+        setProgress(pct);
+        await new Promise((resolve) => setTimeout(resolve, 110));
+      }
+      const pkgName = current.name.replace(/\.spk$/i, "");
+      setDone({
+        name: pkgName,
+        v: "1.0",
+        arch: ["noarch"],
+        size: `${(current.size / 1024 / 1024).toFixed(2)} MB`,
+      });
+      setFile(null);
+      if (inputRef.current) inputRef.current.value = "";
+      onLocalUpload?.(current);
+      onUploaded(`本地预览：已模拟加入「${pkgName}」，未写入 DSM 服务器`);
+      setBusy(false);
+      return;
+    }
 
     const base = new URLSearchParams({ name: current.name });
     if (token) base.set("token", token);
@@ -216,15 +243,6 @@ export default function PackageUpload({ open, onClose, onUploaded, tokenRequired
 
         <div
           className={`pc-up-drop${drag ? " is-drag" : ""}${file ? " has-file" : ""}`}
-          role="button"
-          tabIndex={0}
-          onClick={() => inputRef.current?.click()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              inputRef.current?.click();
-            }
-          }}
           onDragOver={(e) => {
             e.preventDefault();
             setDrag(true);
@@ -232,33 +250,48 @@ export default function PackageUpload({ open, onClose, onUploaded, tokenRequired
           onDragLeave={() => setDrag(false)}
           onDrop={onDrop}
         >
+          {/* 透明原生 input 铺满拖拽区：内嵌预览环境也稳定唤起系统文件选择器 */}
           <input
             ref={inputRef}
             type="file"
             accept=".spk"
-            hidden
-            onChange={(e) => pick(e.target.files?.[0] ?? null)}
+            className="pc-up-file"
+            aria-label="选择 .spk 套件文件"
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              const picked = e.target.files?.[0] ?? null;
+              e.target.value = "";
+              pick(picked);
+            }}
           />
-          {file ? (
-            <>
-              <span className="pc-up-icon"><FileArchive size={22} aria-hidden="true" /></span>
-              <strong>{file.name}</strong>
-              <span>{(file.size / 1024 / 1024).toFixed(2)} MB · 点击可重新选择</span>
-            </>
-          ) : done ? (
-            <>
-              <span className="pc-up-icon"><Check size={22} aria-hidden="true" /></span>
-              <strong>{done.name || "已上传"}</strong>
-              <span>已加入套件中心，可继续拖入下一个安装包</span>
-            </>
-          ) : (
-            <>
-              <span className="pc-up-icon"><UploadCloud size={22} aria-hidden="true" /></span>
-              <strong>拖拽 .spk 到这里，或点击选择文件</strong>
-              <span>支持单包最大 2 GB · 自动分片上传，断网可重试</span>
-            </>
-          )}
+          <div className="pc-up-drop-inner" aria-hidden="true">
+            {file ? (
+              <>
+                <span className="pc-up-icon"><FileArchive size={22} aria-hidden="true" /></span>
+                <strong>{file.name}</strong>
+                <span>{(file.size / 1024 / 1024).toFixed(2)} MB · 点击可重新选择</span>
+              </>
+            ) : done ? (
+              <>
+                <span className="pc-up-icon"><Check size={22} aria-hidden="true" /></span>
+                <strong>{done.name || "已上传"}</strong>
+                <span>{staticPreview ? "已在本地预览中加入列表，可继续选择下一个包" : "已加入套件中心，可继续拖入下一个安装包"}</span>
+              </>
+            ) : (
+              <>
+                <span className="pc-up-icon"><UploadCloud size={22} aria-hidden="true" /></span>
+                <strong>拖拽 .spk 到这里，或点击选择文件</strong>
+                <span>支持单包最大 2 GB · 自动分片上传，断网可重试</span>
+              </>
+            )}
+          </div>
         </div>
+
+        {staticPreview && (
+          <p className="pc-up-preview-note">
+            当前为静态预览：上传仅本地演示，不会写入 DSM 套件来源；连接服务后可真实上传。
+          </p>
+        )}
 
         {tokenRequired && (
           <label className="pc-up-token">

@@ -150,6 +150,7 @@ export interface CrewMember {
 export interface FooterLink {
   label: string
   href?: string
+  onClick?: () => void
 }
 
 export interface FooterColumn {
@@ -238,7 +239,15 @@ const DEFAULT_COLUMNS: FooterColumn[] = [
     title: "关于",
     links: [
       { label: "套件中心 v2", href: "#" },
-      { label: "玻璃外观", href: "#" },
+      {
+        label: "玻璃外观",
+        href: "#",
+        onClick: () => {
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("gpc:open-settings", { detail: { section: "glass" } }))
+          }
+        },
+      },
       { label: "本地生成", href: "#" },
       { label: " DSM 7", href: "https://www.synology.com/dsm" },
     ],
@@ -515,7 +524,7 @@ const useIso = typeof window !== "undefined" ? React.useLayoutEffect : React.use
 
 const Link = ({ link, className }: { link: FooterLink; className?: string }) =>
   link.href ? (
-    <a className={className} href={link.href}>
+    <a className={className} href={link.href} onClick={link.onClick}>
       <span>{link.label}</span>
       <svg className="dcf-squiggle" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
         <path pathLength={1} d="M1 5 C10 1 16 7 25 4 S40 1 50 4 S66 7 75 4 S90 1 99 4" />
@@ -1204,17 +1213,17 @@ const CSS =
   ".dcf-top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);grid-template-rows:auto 1fr;column-gap:clamp(24px,5vw,80px);row-gap:14px;padding:clamp(28px,4.5vw,56px) var(--dcf-pad) 0;max-width:1360px;width:100%;margin:0 auto;position:relative;z-index:3}" +
   ".dcf-brand{display:flex;align-items:center;gap:10px;grid-column:1;grid-row:1}" +
   ".dcf-logo{display:grid;place-items:center;width:40px;height:40px;border-radius:999px;border:2px solid var(--dcf-ink);background:var(--dcf-bg);transform:rotate(-6deg);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}" +
-  ".dcf-brand:hover .dcf-logo{transform:rotate(8deg) scale(1.06)}" +
+  "@media (hover: hover) and (prefers-reduced-motion: no-preference){.dcf-brand:hover .dcf-logo{transform:rotate(8deg) scale(1.06)}}" +
   ".dcf-brandname{font-weight:800;font-size:19px;letter-spacing:-.02em}" +
   ".dcf-blurb{grid-column:1;grid-row:2;font-family:var(--dcf-serif);font-size:15px;line-height:1.55;color:var(--dcf-soft);max-width:34ch}" +
   ".dcf-cols{grid-column:2;grid-row:1/span 2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}" +
   ".dcf-coltitle{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px}" +
   ".dcf-col li{margin:0 0 7px}" +
   ".dcf-link{position:relative;display:inline-block;font-size:14px;font-weight:550;color:var(--dcf-soft);padding:2px 0;transition:color .2s}" +
-  ".dcf-link:hover{color:var(--dcf-ink)}" +
   ".dcf-squiggle{position:absolute;left:-2px;right:-2px;bottom:-4px;width:calc(100% + 4px);height:7px;pointer-events:none}" +
   ".dcf-squiggle path{fill:none;stroke:var(--dcf-accent);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .35s cubic-bezier(.4,0,.2,1)}" +
-  ".dcf-link:hover .dcf-squiggle path,.dcf-link:focus-visible .dcf-squiggle path{stroke-dashoffset:0}" +
+  ".dcf-link:focus-visible .dcf-squiggle path{stroke-dashoffset:0}" +
+  "@media (hover: hover){.dcf-link:hover{color:var(--dcf-ink)}.dcf-link:hover .dcf-squiggle path{stroke-dashoffset:0}}" +
   ".dcf-world{position:relative;flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(22px,4vw,48px) var(--dcf-pad) 0;max-width:1360px;width:100%;margin:0 auto}" +
   ".dcf-stage{position:relative;z-index:1}" +
   ".dcf-svg{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}" +
@@ -1230,8 +1239,8 @@ const CSS =
   ".dcf-dust{fill:none;stroke:var(--dcf-ink);stroke-width:3;stroke-linecap:round;opacity:0}" +
   ".dcf-hit{fill:transparent;stroke:none;cursor:pointer;outline:none}" +
   ".dcf-hit:focus-visible{stroke:var(--dcf-ink);stroke-width:2.5;stroke-dasharray:6 6}" +
-  ".dcf-glyph{transform-box:fill-box;transform-origin:50% 100%}" +
-  ".dcf[data-interactive='1'] .dcf-glyph:hover{animation:dcf-jiggle .6s cubic-bezier(.3,1.5,.5,1)}" +
+  ".dcf-glyph{transform-box:fill-box;transform-origin:50% 100%;transition:transform 150ms ease-out}" +
+  "@media (hover: hover) and (prefers-reduced-motion: no-preference){.dcf[data-interactive='1'] .dcf-glyph:hover{transform:rotate(-4deg) scale(1.03,.97)}}" +
   ".dcf-art.dcf-bob{animation:dcf-bob 3.2s ease-in-out infinite}" +
   ".dcf-art.dcf-sway{transform-box:fill-box;transform-origin:50% 100%;animation:dcf-swing 4s ease-in-out infinite}" +
   ".dcf-art.dcf-peck{transform-box:fill-box;transform-origin:50% 100%;animation:dcf-peck 5.5s ease-in-out infinite}" +
@@ -1255,24 +1264,22 @@ const CSS =
   ".dcf-tagline{font-family:var(--dcf-serif);font-size:clamp(17px,1.9vw,22px);line-height:1.4;letter-spacing:-.005em;max-width:44ch;text-wrap:balance}" +
   ".dcf-word{display:inline-block;white-space:pre}" +
   ".dcf-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}" +
-  ".dcf-btn{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 20px 0 16px;border-radius:999px;border:2px solid var(--dcf-ink);font-size:14.5px;font-weight:750;letter-spacing:-.01em;box-shadow:0 3px 0 var(--dcf-ink);transition:transform .18s cubic-bezier(.3,1.4,.5,1),box-shadow .18s cubic-bezier(.3,1.4,.5,1)}" +
+  ".dcf-btn{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 20px 0 16px;border-radius:999px;border:2px solid var(--dcf-ink);font-size:14.5px;font-weight:750;letter-spacing:-.01em;box-shadow:0 3px 0 var(--dcf-ink);transition-property:transform,box-shadow,scale;transition-duration:150ms;transition-timing-function:ease-out}" +
   ".dcf-btn.is-outline{background:var(--dcf-bg);color:var(--dcf-ink)}" +
   ".dcf-btn.is-solid{background:var(--dcf-ink);color:var(--dcf-bg);box-shadow:0 3px 0 var(--dcf-accent)}" +
   ".dcf-btn.is-solid .dcf-icon{stroke:var(--dcf-bg)}" +
-  ".dcf-btn:hover{transform:translateY(-2px) rotate(-1.2deg);box-shadow:0 5px 0 var(--dcf-ink)}" +
-  ".dcf-btn.is-solid:hover{box-shadow:0 5px 0 var(--dcf-accent)}" +
-  ".dcf-btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--dcf-ink);transition-duration:.06s}" +
-  ".dcf-btn.is-solid:active{box-shadow:0 1px 0 var(--dcf-accent)}" +
-  ".dcf-btn:hover .dcf-icon{animation:dcf-wiggle .5s ease-in-out}" +
+  ".dcf-btn:not(:disabled):active{transform:translateY(2px) scale(.96);box-shadow:0 1px 0 var(--dcf-ink)}" +
+  ".dcf-btn.is-solid:not(:disabled):active{box-shadow:0 1px 0 var(--dcf-accent)}" +
+  "@media (hover: hover) and (prefers-reduced-motion: no-preference){.dcf-btn:hover{transform:translateY(-2px) rotate(-1.2deg);box-shadow:0 5px 0 var(--dcf-ink)}}" +
+  "@media (hover: hover){.dcf-btn.is-solid:hover{box-shadow:0 5px 0 var(--dcf-accent)}}" +
   ".dcf-bar{position:relative;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:10px 26px;padding:18px var(--dcf-pad) 22px;max-width:1360px;width:100%;margin:0 auto;border-top:1.5px dashed var(--dcf-line);font-size:13px}" +
   ".dcf-copy{color:var(--dcf-soft);margin-right:auto}" +
   ".dcf-inline{display:flex;flex-wrap:wrap;gap:4px 18px}" +
   ".dcf-inline .dcf-link{font-size:13px}" +
   ".dcf-socials .dcf-link{color:var(--dcf-ink);font-weight:700}" +
-  ".dcf-totop{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;border:1.5px solid var(--dcf-ink);transition:transform .2s cubic-bezier(.3,1.5,.5,1)}" +
+  ".dcf-totop{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;border:1.5px solid var(--dcf-ink);transition:transform 150ms ease-out}" +
   ".dcf-totop svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}" +
-  ".dcf-totop:hover{transform:translateY(-2px)}" +
-  ".dcf-totop:hover svg{animation:dcf-up .6s ease-in-out infinite}" +
+  "@media (hover: hover) and (prefers-reduced-motion: no-preference){.dcf-totop:hover{transform:translateY(-2px)}}" +
   ".dcf[data-play='0'] .dcf-letter,.dcf[data-play='0'] .dcf-arrive,.dcf[data-play='0'] .dcf-word,.dcf[data-play='0'] .dcf-pop,.dcf[data-play='0'] .dcf-rise,.dcf[data-play='0'] .dcf-fade,.dcf[data-play='0'] .dcf-doodle-in{opacity:0}" +
   ".dcf[data-play='0'] .dcf-draw{stroke-dasharray:1;stroke-dashoffset:1}" +
   ".dcf-letter{transform-box:fill-box;transform-origin:50% 100%}" +
@@ -1297,15 +1304,12 @@ const CSS =
   "@keyframes dcf-word{from{opacity:0;transform:translateY(.6em) rotate(3deg)}to{opacity:1;transform:none}}" +
   "@keyframes dcf-popin{0%{opacity:0;transform:translateY(10px) scale(.6) rotate(-4deg)}100%{opacity:1;transform:none}}" +
   "@keyframes dcf-fadeup{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}" +
-  "@keyframes dcf-jiggle{0%{transform:none}25%{transform:rotate(-4deg) scale(1.03,.97)}50%{transform:rotate(3deg) translateY(-3%)}75%{transform:rotate(-1.5deg)}100%{transform:none}}" +
   "@keyframes dcf-hop{0%{transform:none}18%{transform:scale(1.12,.84)}45%{transform:translateY(-28%) scale(.94,1.08)}72%{transform:translateY(0) scale(1.1,.88)}86%{transform:scale(.97,1.03)}100%{transform:none}}" +
   "@keyframes dcf-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}" +
   "@keyframes dcf-swing{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2.5deg)}}" +
   "@keyframes dcf-peck{0%,62%,100%{transform:none}66%{transform:rotate(14deg) translateY(2px)}70%{transform:none}74%{transform:rotate(12deg) translateY(2px)}78%{transform:none}}" +
   "@keyframes dcf-tail{0%,100%{transform:rotate(0deg)}50%{transform:rotate(-12deg)}}" +
   "@keyframes dcf-bubble{from{opacity:0;scale:.6}to{opacity:1;scale:1}}" +
-  "@keyframes dcf-wiggle{0%,100%{transform:none}30%{transform:rotate(-14deg) scale(1.15)}60%{transform:rotate(10deg)}}" +
-  "@keyframes dcf-up{0%,100%{transform:none}50%{transform:translateY(-3px)}}" +
   "@media (max-width:860px){.dcf-top{grid-template-columns:1fr;grid-template-rows:auto}.dcf-brand,.dcf-blurb,.dcf-cols{grid-column:1;grid-row:auto}.dcf-cols{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px;row-gap:22px}.dcf-copy{width:100%;margin-right:0}}" +
   "@media (max-width:480px){.dcf-btn{height:42px;font-size:13.5px;padding:0 16px 0 13px}.dcf-bubble{font-size:12px;padding:6px 10px}.dcf-totop span{display:none}}" +
   "@media (prefers-reduced-motion:reduce){.dcf *,.dcf *::before,.dcf *::after{animation:none!important;transition:none!important}.dcf .dcf-letter,.dcf .dcf-arrive,.dcf .dcf-word,.dcf .dcf-pop,.dcf .dcf-rise,.dcf .dcf-fade,.dcf .dcf-doodle-in{opacity:1!important}.dcf .dcf-draw{stroke-dashoffset:0!important}.dcf .dcf-dust{opacity:0!important}}"

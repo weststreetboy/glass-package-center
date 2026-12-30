@@ -98,6 +98,16 @@ html[data-host-theme="dark"] .gpc-backdrop span {
 `;
 document.head.appendChild(pageBackdrop);
 
+// 主题切换瞬间禁用全部过渡，避免明暗颜色同时插值产生拖影；两帧后恢复。
+export function suppressThemeTransitions() {
+  const style = document.createElement("style");
+  style.textContent = "*,*::before,*::after{transition:none !important}";
+  document.head.appendChild(style);
+  void document.body.offsetHeight;
+  requestAnimationFrame(() => requestAnimationFrame(() => style.remove()));
+  setTimeout(() => style.remove(), 100);
+}
+
 (function bindHostTheme() {
   const mq = window.matchMedia("(prefers-color-scheme: dark)");
   let hostTheme: "light" | "dark" = mq.matches ? "dark" : "light";
@@ -116,10 +126,12 @@ document.head.appendChild(pageBackdrop);
     btn.textContent = hostTheme === "dark" ? "\u2600" : "\u263E";
   };
   btn.onclick = () => {
+    suppressThemeTransitions();
     hostTheme = hostTheme === "dark" ? "light" : "dark";
     apply();
   };
   mq.addEventListener("change", (e) => {
+    suppressThemeTransitions();
     hostTheme = e.matches ? "dark" : "light";
     apply();
   });
