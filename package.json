@@ -6,12 +6,14 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "build:corbel": "vite build --config vite.corbel.config.ts && node scripts/build-corbel-standalone.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.1",
     "gsap": "^3.12.5",
     "lucide-react": "^0.468.0",
+    "motion": "^12.43.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

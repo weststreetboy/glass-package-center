@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #e6ecef;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 状态圆点呼吸效果：2s 周期，50% 时淡出并轻微收缩 */
+@keyframes cb-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.82);
+  }
+}
+
+.cb-breathe {
+  animation: cb-breathe 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-breathe {
+    animation: none;
+  }
+}

@@ -15,7 +15,7 @@
 
 生成后重新构建： npm run build && node scripts/build-standalone.mjs
 """
-import os, io, re, sys, json, tarfile, base64, shutil, subprocess
+import os, io, re, sys, json, tarfile, base64, shutil, subprocess, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS_DIR = HERE
@@ -228,6 +228,9 @@ def main():
             "sizeBytes": size,
             "icon": old.get("icon") or icon,
             "official": old.get("official", info.get("distributor", "").lower().startswith("synology") or info.get("maintainer", "").lower().startswith("synology")),
+            "maintainer": (info.get("maintainer") or "").strip(),
+            "distributor": (info.get("distributor") or "").strip(),
+            "released": time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(spk))),
             "real": True,
         }
         pkgs.append(item)
@@ -240,7 +243,7 @@ def main():
     source = {"url": SOURCE_URL, "note": SOURCE_NOTE}
     lines = [
         "// 由 scripts/sync-packages.py 自动生成，请勿手改。",
-        "export type Pkg = { id:string; name:string; en:string; cat:string; v:string; desc:string; long:string; arch:string[]; dsm:string; ch:string; file:string; size:string; sizeBytes:number; icon:string; official:boolean; real:boolean; origin?:string };",
+        "export type Pkg = { id:string; name:string; en:string; cat:string; v:string; desc:string; long:string; arch:string[]; dsm:string; ch:string; file:string; size:string; sizeBytes:number; icon:string; official:boolean; real:boolean; origin?:string; online?:boolean; maintainer?:string; distributor?:string; released?:string; addedAt?:string };",
         "export const PACKAGES: Pkg[] = [",
     ]
     for p in pkgs:

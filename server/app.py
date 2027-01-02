@@ -499,6 +499,19 @@ def all_entries() -> list[dict]:
     for e in dedupe(merged):
         item = dict(e)
         item["online"] = str(item.get("file")) not in offline
+        # 列表页「开发者 / 发布者 / 发布日期」：老登记表缺字段时按需回读 SPK 补齐
+        if not item.get("maintainer") or not item.get("distributor") or not item.get("released"):
+            path = item.get("path") or os.path.join(BUILTIN_DIR, str(item.get("file") or ""))
+            info = spk_info(path)
+            if not item.get("maintainer"):
+                item["maintainer"] = (info.get("maintainer") or "").strip()
+            if not item.get("distributor"):
+                item["distributor"] = (info.get("distributor") or "").strip()
+            if not item.get("released"):
+                try:
+                    item["released"] = time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(path)))
+                except OSError:
+                    pass
         out.append(item)
     return out
 
